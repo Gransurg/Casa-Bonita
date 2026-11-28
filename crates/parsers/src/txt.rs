@@ -86,15 +86,41 @@ impl BookParser for TxtParser {
             }]
         };
         let cover = {
-            let jpg_path = path.with_extension("jpg");
-            let png_path = path.with_extension("png");
-            if jpg_path.exists() {
-                fs::read(jpg_path).ok()
-            } else if png_path.exists() {
-                fs::read(png_path).ok()
-            } else {
-                None
+            let parent_dir = path.parent();
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            
+            let mut found_bytes = None;
+            
+            if let Some(dir) = parent_dir {
+                let possible_names = vec![
+                    stem.to_string(),
+                    "cover".to_string(),
+                    "folder".to_string(),
+                    "poster".to_string(),
+                    "front".to_string(),
+                ];
+
+                let extensions = ["jpg", "JPG", "jpeg", "JPEG", "png", "PNG"];
+
+                'outer: for name in possible_names {
+                    for ext in &extensions {
+                        let candidate = dir.join(format!("{}.{}", name, ext));
+                        if candidate.exists() {
+                            println!("[TXT Cover] Найдена обложка: {}", candidate.display());
+                            if let Ok(bytes) = fs::read(&candidate) {
+                                found_bytes = Some(bytes);
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
             }
+
+            if found_bytes.is_none() {
+                println!("[TXT Cover] Обложка не найдена для файла: {}", path.display());
+            }
+
+            found_bytes
         };
 
         Ok(ParsedBook {
