@@ -120,6 +120,20 @@ fn build_ui(app: &Application) {
                             parsed_books.push((book_id, parsed));
                         }
                     }
+                    let parser = ebook_parsers::Fb2Parser::new();
+                    if let Ok(parsed) = parser.parse(&m.file_path) {
+                        parsed_books.push((book_id, parsed));
+                    } else {
+                        let epub_parser = ebook_parsers::EpubParser::new();
+                        if let Ok(parsed) = epub_parser.parse(&m.file_path) {
+                            parsed_books.push((book_id, parsed));
+                        } else {
+                            let txt_parser = ebook_parsers::TxtParser::new();
+                            if let Ok(parsed) = txt_parser.parse(&m.file_path) {
+                                parsed_books.push((book_id, parsed));
+                            }
+                        }
+                    }
                 }
                 parsed_books
             }

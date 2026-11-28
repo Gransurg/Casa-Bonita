@@ -3,6 +3,8 @@ pub mod txt;
 pub mod fb2;
 pub use txt::TxtParser;
 pub use fb2::Fb2Parser;
+pub mod epub;
+pub use epub::EpubParser;
 use ebook_core::{BookFormat, CoreResult};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
