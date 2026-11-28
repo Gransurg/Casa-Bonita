@@ -144,7 +144,6 @@ fn build_ui(app: &Application) {
         move || handler_ref.borrow().as_ref().unwrap().clone()
     };
 
-    // Клонируем Rc заранее, чтобы избежать перемещения оригинального refresh_library в замыкание
     let refresh_library_for_del = refresh_library.clone();
 
     let on_delete_book = move |book_id: i64| {
@@ -271,7 +270,7 @@ fn build_ui(app: &Application) {
             if let Some((book_id, book)) = b_list.get(book_index) {
                 let sidebar_b = sidebar_for_reader.clone();
                 let ref_cell_inner = ref_cell_for_reader.clone();
-                let handler_weak_inner = handler_weak.clone();
+                let _handler_weak_inner = handler_weak.clone();
                 let db_conn_reader = db_conn_for_open.clone();
 
                 let reader = reader_zone::create_reader_view(book, *book_id, db_conn_reader, move || {

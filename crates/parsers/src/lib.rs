@@ -20,6 +20,7 @@ pub struct ParsedBook {
     pub language: Option<String>,
     pub format: BookFormat,
     pub chapters: Vec<ParsedChapter>,
+    pub cover: Option<Vec<u8>>,
 }
 
 pub trait BookParser {

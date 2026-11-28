@@ -85,6 +85,17 @@ impl BookParser for TxtParser {
                 content,
             }]
         };
+        let cover = {
+            let jpg_path = path.with_extension("jpg");
+            let png_path = path.with_extension("png");
+            if jpg_path.exists() {
+                fs::read(jpg_path).ok()
+            } else if png_path.exists() {
+                fs::read(png_path).ok()
+            } else {
+                None
+            }
+        };
 
         Ok(ParsedBook {
             title,
@@ -92,6 +103,7 @@ impl BookParser for TxtParser {
             language: None,
             format: BookFormat::Txt,
             chapters,
+            cover,
         })
     }
 }

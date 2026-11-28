@@ -6,6 +6,51 @@ use gtk4::{
 };
 use std::rc::Rc;
 
+fn create_cover_widget(
+    cover_bytes: &Option<Vec<u8>>,
+    title: &str,
+    fallback_css: &str,
+    w: i32,
+    h: i32,
+    label_margin: i32,
+) -> Widget {
+    let cover = Box::new(Orientation::Vertical, 0);
+    cover.set_size_request(w, h);
+    cover.add_css_class(fallback_css);
+    cover.set_overflow(gtk4::Overflow::Hidden);
+
+    let mut rendered_image = false;
+    if let Some(bytes) = cover_bytes {
+        let glib_bytes = gtk4::glib::Bytes::from(bytes);
+        if let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib_bytes) {
+            let picture = gtk4::Picture::for_paintable(&texture);
+            picture.set_can_shrink(true);
+            picture.set_content_fit(gtk4::ContentFit::Cover);
+            picture.set_size_request(w, h);
+            picture.set_halign(gtk4::Align::Fill);
+            picture.set_valign(gtk4::Align::Fill);
+            cover.append(&picture);
+            rendered_image = true;
+        }
+    }
+
+    if !rendered_image {
+        let cover_label = Label::builder()
+            .label(title)
+            .wrap(true)
+            .justify(gtk4::Justification::Center)
+            .halign(gtk4::Align::Center)
+            .valign(gtk4::Align::Center)
+            .vexpand(true)
+            .margin_start(label_margin)
+            .margin_end(label_margin)
+            .build();
+        cover.append(&cover_label);
+    }
+
+    cover.upcast()
+}
+
 pub fn create_library_view<F, D>(
     books: &[(i64, ParsedBook)],
     active_book_progress: Option<(f64, i32)>,
@@ -88,25 +133,18 @@ fn create_reading_banner(
     banner_box.add_css_class("reading-banner");
     banner_box.set_valign(gtk4::Align::Center);
 
-    let cover_mock = Box::new(Orientation::Vertical, 0);
-    cover_mock.set_size_request(95, 135);
-    cover_mock.add_css_class("book-cover-green");
-    cover_mock.set_margin_start(20);
-    cover_mock.set_margin_top(16);
-    cover_mock.set_margin_bottom(16);
-
-    let cover_label = Label::builder()
-        .label(&book.title)
-        .wrap(true)
-        .justify(gtk4::Justification::Center)
-        .halign(gtk4::Align::Center)
-        .valign(gtk4::Align::Center)
-        .vexpand(true)
-        .margin_start(8)
-        .margin_end(8)
-        .build();
-    cover_mock.append(&cover_label);
-    banner_box.append(&cover_mock);
+    let cover_widget = create_cover_widget(
+        &book.cover,
+        &book.title,
+        "book-cover-green",
+        95,
+        135,
+        8,
+    );
+    cover_widget.set_margin_start(20);
+    cover_widget.set_margin_top(16);
+    cover_widget.set_margin_bottom(16);
+    banner_box.append(&cover_widget);
 
     let info_box = Box::new(Orientation::Vertical, 6);
     info_box.set_valign(gtk4::Align::Center);
@@ -242,6 +280,7 @@ fn create_shelf_section(
                 &book.title,
                 &book.author,
                 &format!("Глав: {}", book.chapters.len()),
+                &book.cover,
                 style,
                 Some(Rc::new(move || {
                     cb_open(i);
@@ -262,6 +301,7 @@ fn create_book_card(
     title: &str,
     author: &str,
     progress: &str,
+    cover_bytes: &Option<Vec<u8>>,
     cover_css: &str,
     on_click: Option<Rc<dyn Fn()>>,
     on_delete: Option<Rc<dyn Fn()>>,
@@ -269,24 +309,10 @@ fn create_book_card(
     let card_box = Box::new(Orientation::Vertical, 8);
     card_box.set_size_request(160, -1);
 
-    let cover = Box::new(Orientation::Vertical, 0);
-    cover.set_size_request(160, 220);
-    cover.add_css_class(cover_css);
-
-    let title_in_cover = Label::builder()
-        .label(title)
-        .wrap(true)
-        .justify(gtk4::Justification::Center)
-        .halign(gtk4::Align::Center)
-        .valign(gtk4::Align::Center)
-        .vexpand(true)
-        .margin_start(14)
-        .margin_end(14)
-        .build();
-    cover.append(&title_in_cover);
+    let cover_widget = create_cover_widget(cover_bytes, title, cover_css, 160, 220, 14);
 
     let overlay = gtk4::Overlay::new();
-    overlay.set_child(Some(&cover));
+    overlay.set_child(Some(&cover_widget));
 
     if let Some(del_cb) = on_delete {
         let delete_btn = Button::builder()

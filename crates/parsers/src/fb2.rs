@@ -3,6 +3,7 @@ use std::path::Path;
 
 use ebook_core::{BookFormat, CoreError, CoreResult};
 use roxmltree::{Document, Node};
+use base64::Engine;
 
 use crate::{BookParser, ParsedBook, ParsedChapter};
 
@@ -11,6 +12,64 @@ pub struct Fb2Parser;
 impl Fb2Parser {
     pub fn new() -> Self {
         Self
+    }
+
+    fn extract_cover(doc: &Document) -> Option<Vec<u8>> {
+        let cover_node = doc.descendants().find(|n| {
+            n.tag_name().name().eq_ignore_ascii_case("coverpage")
+        });
+
+        let Some(coverpage) = cover_node else {
+            eprintln!("[FB2 Cover] Тег <coverpage> не найден в документе");
+            return None;
+        };
+
+        let cover_href = coverpage.descendants().find_map(|n| {
+            if n.tag_name().name().eq_ignore_ascii_case("image") {
+                n.attribute("lhref")
+                    .or_else(|| n.attribute("href"))
+                    .or_else(|| {
+                        n.attributes().find(|attr| {
+                            attr.name().eq_ignore_ascii_case("lhref")
+                                || attr.name().eq_ignore_ascii_case("href")
+                        }).map(|attr| attr.value())
+                    })
+            } else {
+                None
+            }
+        })?;
+
+        let image_id = cover_href.trim().strip_prefix('#').unwrap_or(cover_href.trim());
+
+        let binary_node = doc.descendants().find(|n| {
+            if n.tag_name().name().eq_ignore_ascii_case("binary") {
+                if let Some(id_val) = n.attribute("id") {
+                    return id_val.eq_ignore_ascii_case(image_id);
+                }
+            }
+            false
+        });
+
+        let Some(binary_node) = binary_node else {
+            eprintln!("[FB2 Cover] Не найден тег <binary> с id='{}'", image_id);
+            return None;
+        };
+
+        let base64_text = binary_node.text()?;
+        
+        // Очищаем base64 от переносов строк и пробелов
+        let cleaned_base64: String = base64_text
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+
+        match base64::engine::general_purpose::STANDARD.decode(cleaned_base64.as_bytes()) {
+            Ok(bytes) => Some(bytes),
+            Err(err) => {
+                eprintln!("[FB2 Cover] Ошибка декодирования Base64 для обложки '{}': {}", image_id, err);
+                None
+            }
+        }
     }
 
     fn decode_xml_bytes(bytes: Vec<u8>) -> CoreResult<String> {
@@ -216,6 +275,7 @@ impl BookParser for Fb2Parser {
                 content: String::new(),
             });
         }
+        let cover = Self::extract_cover(&doc);
 
         Ok(ParsedBook {
             title,
@@ -223,6 +283,7 @@ impl BookParser for Fb2Parser {
             language: None,
             format: BookFormat::Fb2,
             chapters,
+            cover,
         })
     }
 }
