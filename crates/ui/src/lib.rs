@@ -121,17 +121,45 @@ fn build_ui(app: &Application) {
                         }
                     }
                     let parser = ebook_parsers::Fb2Parser::new();
-                    if let Ok(parsed) = parser.parse(&m.file_path) {
-                        parsed_books.push((book_id, parsed));
-                    } else {
-                        let epub_parser = ebook_parsers::EpubParser::new();
-                        if let Ok(parsed) = epub_parser.parse(&m.file_path) {
+                    
+                    let file_path_str = m.file_path.to_string_lossy();
+                    let mut parsed_ok = false;
+
+                    let epub_parser = ebook_parsers::EpubParser::new();
+                    if epub_parser.can_parse(&m.file_path) {
+                        match epub_parser.parse(&m.file_path) {
+                            Ok(parsed) => {
+                                parsed_books.push((book_id, parsed));
+                                parsed_ok = true;
+                            }
+                            Err(err) => {
+                                eprintln!("[Load Error] Не удалось распарсить EPUB '{}': {}", m.file_path.display(), err);
+                            }
+                        }
+                    }
+
+                    if !parsed_ok {
+                        let fb2_parser = ebook_parsers::Fb2Parser::new();
+                        match fb2_parser.parse(&m.file_path) {
+                            Ok(parsed) => {
+                                parsed_books.push((book_id, parsed));
+                                parsed_ok = true;
+                            }
+                            Err(err) => {
+                                // Выводим только если файл действительно должен был быть FB2
+                                if fb2_parser.can_parse(&m.file_path) {
+                                    eprintln!("[Load Error] Не удалось распарсить FB2 '{}': {}", m.file_path.display(), err);
+                                }
+                            }
+                        }
+                    }
+
+                    if !parsed_ok {
+                        let txt_parser = ebook_parsers::TxtParser::new();
+                        if let Ok(parsed) = txt_parser.parse(&m.file_path) {
                             parsed_books.push((book_id, parsed));
                         } else {
-                            let txt_parser = ebook_parsers::TxtParser::new();
-                            if let Ok(parsed) = txt_parser.parse(&m.file_path) {
-                                parsed_books.push((book_id, parsed));
-                            }
+                            eprintln!("[Load Error] Полностью не удалось определить формат файла: {}", m.file_path.display());
                         }
                     }
                 }

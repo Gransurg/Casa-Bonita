@@ -1,6 +1,6 @@
 use adw::prelude::*;
 use adw::ApplicationWindow;
-use ebook_parsers::{BookParser, Fb2Parser, ParsedBook, TxtParser};
+use ebook_parsers::{BookParser, Fb2Parser, ParsedBook, TxtParser, EpubParser};
 use gtk4::{Button, Image, Label, ListBox, Orientation, PolicyType, ScrolledWindow, Widget};
 use std::rc::Rc;
 
@@ -103,13 +103,16 @@ pub fn create_sidebar(
         dialog.open(Some(&win_clone), None::<&gtk4::gio::Cancellable>, move |result| {
             if let Ok(file) = result {
                 if let Some(path) = file.path() {
-                    let txt_parser = TxtParser::new();
-                    let fb2_parser = Fb2Parser::new();
+                    let txt_parser = ebook_parsers::TxtParser::new();
+                    let fb2_parser = ebook_parsers::Fb2Parser::new();
+                    let epub_parser = ebook_parsers::EpubParser::new();
 
-                    let parsed_book = if txt_parser.can_parse(&path) {
-                        txt_parser.parse(&path)
+                    let parsed_book = if epub_parser.can_parse(&path) {
+                        epub_parser.parse(&path)
                     } else if fb2_parser.can_parse(&path) {
                         fb2_parser.parse(&path)
+                    } else if txt_parser.can_parse(&path) {
+                        txt_parser.parse(&path)
                     } else {
                         eprintln!("Неподдерживаемый формат файла: {}", path.display());
                         return;
