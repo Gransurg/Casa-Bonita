@@ -242,22 +242,15 @@ fn create_shelf_section(
     header_box.set_valign(gtk4::Align::Center);
 
     let shelf_title = Label::builder()
-        .label("На вашей полке")
+        .label("Последние книги")
         .halign(gtk4::Align::Start)
         .css_classes(vec!["title-3".to_string()])
-        .build();
-
-    let count_label = Label::builder()
-        .label(&format!("{} книг", books.len()))
-        .valign(gtk4::Align::Baseline)
-        .css_classes(vec!["dim-label".to_string()])
         .build();
 
     let header_spacer = Box::new(Orientation::Horizontal, 0);
     header_spacer.set_hexpand(true);
 
     header_box.append(&shelf_title);
-    header_box.append(&count_label);
     header_box.append(&header_spacer);
     section_box.append(&header_box);
 
@@ -271,7 +264,10 @@ fn create_shelf_section(
         books_grid.append(&empty_lbl);
     } else {
         let styles = ["book-cover-green", "book-cover-terracotta", "book-cover-slate", "book-cover-sand"];
-        for (i, (book_id, book)) in books.iter().enumerate() {
+        
+        let recent_books = books.iter().take(3);
+
+        for (i, (book_id, book)) in recent_books.enumerate() {
             let style = styles[i % styles.len()];
             let cb_open = on_open_book.clone();
             let cb_del = on_delete_book.clone();

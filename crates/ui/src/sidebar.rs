@@ -1,18 +1,18 @@
 use adw::prelude::*;
 use adw::ApplicationWindow;
-use ebook_parsers::{BookParser, Fb2Parser, ParsedBook, TxtParser, EpubParser};
+use ebook_parsers::{BookParser, EpubParser, Fb2Parser, ParsedBook, TxtParser};
 use gtk4::{Button, Image, Label, ListBox, Orientation, PolicyType, ScrolledWindow, Widget};
 use std::rc::Rc;
 
 pub fn create_sidebar(
     sidebar_box: &gtk4::Box,
     window: &ApplicationWindow,
+    books_count: usize,
     on_book_added: Rc<dyn Fn((ParsedBook, std::path::PathBuf))>,
 ) -> Widget {
     sidebar_box.set_size_request(180, -1);
     sidebar_box.add_css_class("sidebar");
 
-    // Верхняя панель сайдбара (название и кнопка скрытия)
     let top_bar = gtk4::Box::new(Orientation::Horizontal, 8);
     top_bar.set_margin_start(16);
     top_bar.set_margin_end(12);
@@ -41,7 +41,6 @@ pub fn create_sidebar(
     top_bar.append(&toggle_sidebar_btn);
     sidebar_box.append(&top_bar);
 
-    // Контент сайдбара
     let content_vbox = gtk4::Box::new(Orientation::Vertical, 12);
     content_vbox.set_margin_start(16);
     content_vbox.set_margin_end(16);
@@ -58,19 +57,28 @@ pub fn create_sidebar(
     let nav_list = ListBox::new();
     nav_list.set_css_classes(&["navigation-sidebar"]);
 
-    let row_all = adw::ActionRow::builder().title("Все книги").subtitle("12").build();
+    let row_all = adw::ActionRow::builder()
+        .title("Все книги")
+        .subtitle(&books_count.to_string())
+        .build();
     row_all.add_prefix(&Image::from_icon_name("book-open-symbolic"));
 
     let row_recent = adw::ActionRow::builder()
         .title("Недавно открытые")
-        .subtitle("4")
+        .subtitle("—")
         .build();
     row_recent.add_prefix(&Image::from_icon_name("document-open-recent-symbolic"));
 
-    let row_fav = adw::ActionRow::builder().title("Избранное").subtitle("3").build();
+    let row_fav = adw::ActionRow::builder()
+        .title("Избранное")
+        .subtitle("—")
+        .build();
     row_fav.add_prefix(&Image::from_icon_name("starred-symbolic"));
 
-    let row_read = adw::ActionRow::builder().title("Прочитано").subtitle("5").build();
+    let row_read = adw::ActionRow::builder()
+        .title("Прочитано")
+        .subtitle("—")
+        .build();
     row_read.add_prefix(&Image::from_icon_name("object-select-symbolic"));
 
     nav_list.append(&row_all);
@@ -79,12 +87,10 @@ pub fn create_sidebar(
     nav_list.append(&row_read);
     content_vbox.append(&nav_list);
 
-    // Распорка для прижимания низа
     let spacer = gtk4::Box::new(Orientation::Vertical, 0);
     spacer.set_vexpand(true);
     content_vbox.append(&spacer);
 
-    // Кнопка добавления книги через
     let add_btn = Button::builder()
         .label("+ Добавить книгу")
         .css_classes(vec!["suggested-action".to_string(), "pill".to_string()])
@@ -103,9 +109,9 @@ pub fn create_sidebar(
         dialog.open(Some(&win_clone), None::<&gtk4::gio::Cancellable>, move |result| {
             if let Ok(file) = result {
                 if let Some(path) = file.path() {
-                    let txt_parser = ebook_parsers::TxtParser::new();
-                    let fb2_parser = ebook_parsers::Fb2Parser::new();
-                    let epub_parser = ebook_parsers::EpubParser::new();
+                    let txt_parser = TxtParser::new();
+                    let fb2_parser = Fb2Parser::new();
+                    let epub_parser = EpubParser::new();
 
                     let parsed_book = if epub_parser.can_parse(&path) {
                         epub_parser.parse(&path)
@@ -141,8 +147,9 @@ pub fn create_sidebar(
         .build();
     content_vbox.append(&formats_label);
 
+    let stats_text = format!("{} книг · хранятся на устройстве", books_count);
     let stats_label = Label::builder()
-        .label("12 книг · хранятся на устройстве")
+        .label(&stats_text)
         .halign(gtk4::Align::Center)
         .css_classes(vec!["caption".to_string(), "dim-label".to_string()])
         .margin_top(4)

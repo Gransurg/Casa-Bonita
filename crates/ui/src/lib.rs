@@ -111,18 +111,6 @@ fn build_ui(app: &Application) {
                         }
                     };
 
-                    let parser = ebook_parsers::Fb2Parser::new();
-                    if let Ok(parsed) = parser.parse(&m.file_path) {
-                        parsed_books.push((book_id, parsed));
-                    } else {
-                        let txt_parser = ebook_parsers::TxtParser::new();
-                        if let Ok(parsed) = txt_parser.parse(&m.file_path) {
-                            parsed_books.push((book_id, parsed));
-                        }
-                    }
-                    let parser = ebook_parsers::Fb2Parser::new();
-                    
-                    let file_path_str = m.file_path.to_string_lossy();
                     let mut parsed_ok = false;
 
                     let epub_parser = ebook_parsers::EpubParser::new();
@@ -146,7 +134,6 @@ fn build_ui(app: &Application) {
                                 parsed_ok = true;
                             }
                             Err(err) => {
-                                // Выводим только если файл действительно должен был быть FB2
                                 if fb2_parser.can_parse(&m.file_path) {
                                     eprintln!("[Load Error] Не удалось распарсить FB2 '{}': {}", m.file_path.display(), err);
                                 }
@@ -187,41 +174,68 @@ fn build_ui(app: &Application) {
     };
 
     let refresh_library_for_del = refresh_library.clone();
+    let sidebar_container_for_del = sidebar_container.clone();
+    let window_for_del_sb = window.clone();
 
-    let on_delete_book = move |book_id: i64| {
-        let window_ref = window_for_del.clone();
-        let db_conn_ref = db_conn_for_del.clone();
-        let books_ref = books_for_del.clone();
-        let refresh_cell = refresh_library_for_del.clone();
+    let on_delete_book: Rc<dyn Fn(i64)> = {
+        let window_for_del = window_for_del.clone();
+        let db_conn_for_del = db_conn_for_del.clone();
+        let books_for_del = books_for_del.clone();
+        let refresh_library_for_del = refresh_library_for_del.clone();
+        let sb_container = sidebar_container_for_del.clone();
+        let win_sb = window_for_del_sb.clone();
 
-        let dialog = gtk4::MessageDialog::new(
-            Some(&window_ref),
-            gtk4::DialogFlags::MODAL,
-            gtk4::MessageType::Warning,
-            gtk4::ButtonsType::OkCancel,
-            "Удалить книгу?",
-        );
-        dialog.set_secondary_text(Some(
-            "Вы действительно хотите удалить эту книгу из библиотеки? Прогресс чтения также будет удален.",
-        ));
+        let cb_ref: Rc<RefCell<Option<Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))>>>> = Rc::new(RefCell::new(None));
 
-        dialog.connect_response(move |dlg, response| {
-            if response == gtk4::ResponseType::Ok {
-                let conn = db_conn_ref.borrow();
-                let _ = conn.execute("DELETE FROM books WHERE id = ?1", rusqlite::params![book_id]);
-                let _ = conn.execute("DELETE FROM reading_progress WHERE book_id = ?1", rusqlite::params![book_id]);
-                drop(conn);
+        Rc::new(move |book_id: i64| {
+            let window_ref = window_for_del.clone();
+            let db_conn_ref = db_conn_for_del.clone();
+            let books_ref = books_for_del.clone();
+            let refresh_cell = refresh_library_for_del.clone();
+            let sb_container = sb_container.clone();
+            let win_sb = win_sb.clone();
+            let cb_ref = cb_ref.clone();
 
-                books_ref.borrow_mut().retain(|(id, _)| *id != book_id);
-                
-                if let Some(refresh_fn) = refresh_cell.borrow().as_ref() {
-                    refresh_fn();
+            let dialog = gtk4::MessageDialog::new(
+                Some(&window_ref),
+                gtk4::DialogFlags::MODAL,
+                gtk4::MessageType::Warning,
+                gtk4::ButtonsType::OkCancel,
+                "Удалить книгу?",
+            );
+            dialog.set_secondary_text(Some(
+                "Вы действительно хотите удалить эту книгу из библиотеки? Прогресс чтения также будет удален.",
+            ));
+
+            dialog.connect_response(move |dlg, response| {
+                if response == gtk4::ResponseType::Ok {
+                    let conn = db_conn_ref.borrow();
+                    let _ = conn.execute("DELETE FROM books WHERE id = ?1", rusqlite::params![book_id]);
+                    let _ = conn.execute("DELETE FROM reading_progress WHERE book_id = ?1", rusqlite::params![book_id]);
+                    drop(conn);
+
+                    books_ref.borrow_mut().retain(|(id, _)| *id != book_id);
+                    
+                    while let Some(child) = sb_container.first_child() {
+                        sb_container.remove(&child);
+                    }
+                    let current_count = books_ref.borrow().len();
+                    
+                    if let Some(ref add_fn) = *cb_ref.borrow() {
+                        sidebar::create_sidebar(&sb_container, &win_sb, current_count, add_fn.clone());
+                    } else {
+                        sidebar::create_sidebar(&sb_container, &win_sb, current_count, Rc::new(|_| {}));
+                    }
+
+                    if let Some(refresh_fn) = refresh_cell.borrow().as_ref() {
+                        refresh_fn();
+                    }
                 }
-            }
-            dlg.close();
-        });
+                dlg.close();
+            });
 
-        dialog.show();
+            dialog.show();
+        })
     };
 
     let refresh_library_fn = {
@@ -278,7 +292,7 @@ fn build_ui(app: &Application) {
                     on_open_book_cb(idx);
                 },
                 move |id| {
-                    del_cb_inner(id);
+                    (*del_cb_inner)(id);
                 },
             );
 
@@ -338,38 +352,69 @@ fn build_ui(app: &Application) {
     let books_for_add = books.clone();
     let conn_for_add = db_conn.clone();
     let ref_cell_for_add = refresh_library.clone();
-    let on_book_added = Rc::new(move |(book, file_path): (ebook_parsers::ParsedBook, std::path::PathBuf)| {
-        println!(
-            "Добавлена книга: {} (глав: {})",
-            book.title,
-            book.chapters.len()
-        );
+    let sidebar_container_for_add = sidebar_container.clone();
+    let window_for_add = window.clone();
 
-        let book_uuid = uuid::Uuid::new_v4().to_string();
-        let new_book_model = ebook_core::Book::new(
-            book_uuid,
-            book.title.clone(),
-            book.author.clone(),
-            book.format,
-            file_path,
-            chrono::Utc::now().timestamp(),
-        );
+    let on_book_added: Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))> = {
+        let books_for_add = books_for_add.clone();
+        let conn_for_add = conn_for_add.clone();
+        let ref_cell_for_add = ref_cell_for_add.clone();
+        let sidebar_container_for_add = sidebar_container_for_add.clone();
+        let window_for_add = window_for_add.clone();
 
-        let conn = conn_for_add.borrow();
-        let mut inserted_id = 0_i64;
-        if let Err(err) = ebook_db::BookRepository::insert_book(&conn, &new_book_model) {
-            eprintln!("Не удалось сохранить книгу в базу данных: {err}");
-        } else {
-            inserted_id = conn.last_insert_rowid();
-        }
+        let cb: Rc<RefCell<Option<Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))>>>> = Rc::new(RefCell::new(None));
 
-        books_for_add.borrow_mut().push((inserted_id, book));
-        if let Some(refresh_rc) = ref_cell_for_add.borrow().as_ref() {
-            refresh_rc();
-        }
-    });
+        let inner_cb = {
+            let cb = cb.clone();
+            Rc::new(move |(book, file_path): (ebook_parsers::ParsedBook, std::path::PathBuf)| {
+                println!(
+                    "Добавлена книга: {} (глав: {})",
+                    book.title,
+                    book.chapters.len()
+                );
 
-    sidebar::create_sidebar(&sidebar_container, &window, on_book_added);
+                let book_uuid = uuid::Uuid::new_v4().to_string();
+                let new_book_model = ebook_core::Book::new(
+                    book_uuid,
+                    book.title.clone(),
+                    book.author.clone(),
+                    book.format,
+                    file_path,
+                    chrono::Utc::now().timestamp(),
+                );
+
+                let conn = conn_for_add.borrow();
+                let mut inserted_id = 0_i64;
+                if let Err(err) = ebook_db::BookRepository::insert_book(&conn, &new_book_model) {
+                    eprintln!("Не удалось сохранить книгу в базу данных: {err}");
+                } else {
+                    inserted_id = conn.last_insert_rowid();
+                }
+
+                books_for_add.borrow_mut().push((inserted_id, book));
+
+                while let Some(child) = sidebar_container_for_add.first_child() {
+                    sidebar_container_for_add.remove(&child);
+                }
+                let current_count = books_for_add.borrow().len();
+                
+                if let Some(ref add_fn) = *cb.borrow() {
+                    sidebar::create_sidebar(&sidebar_container_for_add, &window_for_add, current_count, add_fn.clone());
+                } else {
+                    sidebar::create_sidebar(&sidebar_container_for_add, &window_for_add, current_count, Rc::new(|_| {}));
+                }
+
+                if let Some(refresh_rc) = ref_cell_for_add.borrow().as_ref() {
+                    refresh_rc();
+                }
+            })
+        };
+        *cb.borrow_mut() = Some(inner_cb.clone());
+        inner_cb
+    };
+
+    let initial_books_count = books.borrow().len();
+    sidebar::create_sidebar(&sidebar_container, &window, initial_books_count, on_book_added.clone());
 
     let stack_for_reg = views_stack.clone();
     let sidebar_for_guest_auth = sidebar_container.clone();
