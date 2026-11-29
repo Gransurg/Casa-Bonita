@@ -4,6 +4,8 @@ mod sidebar;
 mod views;
 mod pagination;
 pub mod reader_zone;
+mod all_books_view;
+
 use adw::prelude::*;
 use adw::{Application, ApplicationWindow, HeaderBar};
 use auth_view::create_auth_view;
@@ -87,7 +89,7 @@ fn build_ui(app: &Application) {
         let rows = stmt.query_map([], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, f64>(2)?))
         }).unwrap();
-                
+
         for r in rows {
             println!("DEBUG DB PROGRESS: {:?}", r);
         }
@@ -159,13 +161,15 @@ fn build_ui(app: &Application) {
         }
     };
 
-    let books: Rc<RefCell<Vec<(i64, ebook_parsers::ParsedBook)>>> = Rc::new(RefCell::new(load_books_from_db()));
+    let books: Rc<RefCell<Vec<(i64, ebook_parsers::ParsedBook)>>> =
+        Rc::new(RefCell::new(load_books_from_db()));
 
     let refresh_library: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+    let refresh_all_books_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
 
-    let db_conn_for_del = db_conn.clone();
-    let books_for_del = books.clone();
-    let window_for_del = window.clone();
+    let add_callback_cell: Rc<
+        RefCell<Option<Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))>>>,
+    > = Rc::new(RefCell::new(None));
 
     let open_book_handler: Rc<RefCell<Option<Rc<dyn Fn(usize)>>>> = Rc::new(RefCell::new(None));
     let get_open_cb = {
@@ -173,6 +177,40 @@ fn build_ui(app: &Application) {
         move || handler_ref.borrow().as_ref().unwrap().clone()
     };
 
+    let nav_callback: Rc<dyn Fn(&'static str)> = {
+        let stack = views_stack.clone();
+        let refresh_all = refresh_all_books_cell.clone();
+        let refresh_library_for_nav = refresh_library.clone();
+        let get_open_cb_for_nav = get_open_cb.clone();
+        Rc::new(move |nav_id: &'static str| match nav_id {
+            "home" | "recent" => {
+                if let Some(refresh) = refresh_library_for_nav.borrow().as_ref() {
+                    refresh();
+                } else {
+                    let cb = get_open_cb_for_nav();
+                    let _ = cb;
+                }
+                stack.set_visible_child_name("library");
+            }
+            "all" => {
+                if let Some(refresh) = refresh_all.borrow().as_ref() {
+                    refresh();
+                }
+                stack.set_visible_child_name("all_books");
+            }
+            "favorite" | "read" => {
+                if let Some(refresh) = refresh_all.borrow().as_ref() {
+                    refresh();
+                }
+                stack.set_visible_child_name("all_books");
+            }
+            _ => {}
+        })
+    };
+
+    let db_conn_for_del = db_conn.clone();
+    let books_for_del = books.clone();
+    let window_for_del = window.clone();
     let refresh_library_for_del = refresh_library.clone();
     let sidebar_container_for_del = sidebar_container.clone();
     let window_for_del_sb = window.clone();
@@ -182,19 +220,22 @@ fn build_ui(app: &Application) {
         let db_conn_for_del = db_conn_for_del.clone();
         let books_for_del = books_for_del.clone();
         let refresh_library_for_del = refresh_library_for_del.clone();
+        let refresh_all_books_for_del = refresh_all_books_cell.clone();
+        let add_cb_cell_for_del = add_callback_cell.clone();
+        let nav_cb_for_del = nav_callback.clone();
         let sb_container = sidebar_container_for_del.clone();
         let win_sb = window_for_del_sb.clone();
-
-        let cb_ref: Rc<RefCell<Option<Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))>>>> = Rc::new(RefCell::new(None));
 
         Rc::new(move |book_id: i64| {
             let window_ref = window_for_del.clone();
             let db_conn_ref = db_conn_for_del.clone();
             let books_ref = books_for_del.clone();
             let refresh_cell = refresh_library_for_del.clone();
+            let refresh_all = refresh_all_books_for_del.clone();
+            let add_cb_cell = add_cb_cell_for_del.clone();
+            let nav_cb = nav_cb_for_del.clone();
             let sb_container = sb_container.clone();
             let win_sb = win_sb.clone();
-            let cb_ref = cb_ref.clone();
 
             let dialog = gtk4::MessageDialog::new(
                 Some(&window_ref),
@@ -210,24 +251,36 @@ fn build_ui(app: &Application) {
             dialog.connect_response(move |dlg, response| {
                 if response == gtk4::ResponseType::Ok {
                     let conn = db_conn_ref.borrow();
-                    let _ = conn.execute("DELETE FROM books WHERE id = ?1", rusqlite::params![book_id]);
-                    let _ = conn.execute("DELETE FROM reading_progress WHERE book_id = ?1", rusqlite::params![book_id]);
+                    let _ = conn.execute(
+                        "DELETE FROM books WHERE id = ?1",
+                        rusqlite::params![book_id],
+                    );
+                    let _ = conn.execute(
+                        "DELETE FROM reading_progress WHERE book_id = ?1",
+                        rusqlite::params![book_id],
+                    );
                     drop(conn);
 
                     books_ref.borrow_mut().retain(|(id, _)| *id != book_id);
-                    
+
                     while let Some(child) = sb_container.first_child() {
                         sb_container.remove(&child);
                     }
                     let current_count = books_ref.borrow().len();
-                    
-                    if let Some(ref add_fn) = *cb_ref.borrow() {
-                        sidebar::create_sidebar(&sb_container, &win_sb, current_count, add_fn.clone());
-                    } else {
-                        sidebar::create_sidebar(&sb_container, &win_sb, current_count, Rc::new(|_| {}));
-                    }
+
+                    let add_fn = add_cb_cell.borrow().as_ref().unwrap().clone();
+                    sidebar::create_sidebar(
+                        &sb_container,
+                        &win_sb,
+                        current_count,
+                        add_fn,
+                        nav_cb.clone(),
+                    );
 
                     if let Some(refresh_fn) = refresh_cell.borrow().as_ref() {
+                        refresh_fn();
+                    }
+                    if let Some(refresh_fn) = refresh_all.borrow().as_ref() {
                         refresh_fn();
                     }
                 }
@@ -287,7 +340,7 @@ fn build_ui(app: &Application) {
             let library_view = create_library_view(
                 &b_list,
                 active_progress,
-                active_idx, 
+                active_idx,
                 move |idx| {
                     on_open_book_cb(idx);
                 },
@@ -349,20 +402,48 @@ fn build_ui(app: &Application) {
 
     refresh_library_fn(get_open_cb());
 
-    let books_for_add = books.clone();
-    let conn_for_add = db_conn.clone();
-    let ref_cell_for_add = refresh_library.clone();
-    let sidebar_container_for_add = sidebar_container.clone();
-    let window_for_add = window.clone();
+    {
+        let stack_ref = views_stack.clone();
+        let books_ref = books.clone();
+        let del_cb = on_delete_book.clone();
+        let get_cb = get_open_cb.clone();
+
+        let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
+            let was_visible = stack_ref.visible_child_name().as_deref() == Some("all_books");
+
+            let b_list = books_ref.borrow();
+            let on_open = get_cb();
+            let del = del_cb.clone();
+
+            let view = all_books_view::create_all_books_view(
+                &b_list,
+                move |idx| on_open(idx),
+                move |id| (*del)(id),
+            );
+
+            if let Some(old) = stack_ref.child_by_name("all_books") {
+                stack_ref.remove(&old);
+            }
+            stack_ref.add_named(&view, Some("all_books"));
+
+            if was_visible {
+                stack_ref.set_visible_child_name("all_books");
+            }
+        });
+
+        *refresh_all_books_cell.borrow_mut() = Some(refresh_fn);
+    }
 
     let on_book_added: Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))> = {
-        let books_for_add = books_for_add.clone();
-        let conn_for_add = conn_for_add.clone();
-        let ref_cell_for_add = ref_cell_for_add.clone();
-        let sidebar_container_for_add = sidebar_container_for_add.clone();
-        let window_for_add = window_for_add.clone();
+        let books_for_add = books.clone();
+        let conn_for_add = db_conn.clone();
+        let ref_cell_for_add = refresh_library.clone();
+        let refresh_all_for_add = refresh_all_books_cell.clone();
+        let nav_cb_for_add = nav_callback.clone();
+        let sidebar_container_for_add = sidebar_container.clone();
+        let window_for_add = window.clone();
 
-        let cb: Rc<RefCell<Option<Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))>>>> = Rc::new(RefCell::new(None));
+        let cb = add_callback_cell.clone();
 
         let inner_cb = {
             let cb = cb.clone();
@@ -390,6 +471,7 @@ fn build_ui(app: &Application) {
                 } else {
                     inserted_id = conn.last_insert_rowid();
                 }
+                drop(conn);
 
                 books_for_add.borrow_mut().push((inserted_id, book));
 
@@ -397,24 +479,37 @@ fn build_ui(app: &Application) {
                     sidebar_container_for_add.remove(&child);
                 }
                 let current_count = books_for_add.borrow().len();
-                
-                if let Some(ref add_fn) = *cb.borrow() {
-                    sidebar::create_sidebar(&sidebar_container_for_add, &window_for_add, current_count, add_fn.clone());
-                } else {
-                    sidebar::create_sidebar(&sidebar_container_for_add, &window_for_add, current_count, Rc::new(|_| {}));
-                }
+
+                let add_fn = cb.borrow().as_ref().unwrap().clone();
+                sidebar::create_sidebar(
+                    &sidebar_container_for_add,
+                    &window_for_add,
+                    current_count,
+                    add_fn,
+                    nav_cb_for_add.clone(),
+                );
 
                 if let Some(refresh_rc) = ref_cell_for_add.borrow().as_ref() {
                     refresh_rc();
                 }
+                if let Some(refresh_rc) = refresh_all_for_add.borrow().as_ref() {
+                    refresh_rc();
+                }
             })
         };
+
         *cb.borrow_mut() = Some(inner_cb.clone());
         inner_cb
     };
 
     let initial_books_count = books.borrow().len();
-    sidebar::create_sidebar(&sidebar_container, &window, initial_books_count, on_book_added.clone());
+    sidebar::create_sidebar(
+        &sidebar_container,
+        &window,
+        initial_books_count,
+        on_book_added.clone(),
+        nav_callback.clone(),
+    );
 
     let stack_for_reg = views_stack.clone();
     let sidebar_for_guest_auth = sidebar_container.clone();

@@ -293,7 +293,7 @@ fn create_shelf_section(
     section_box.upcast()
 }
 
-fn create_book_card(
+pub(crate) fn create_book_card(
     title: &str,
     author: &str,
     progress: &str,
