@@ -9,6 +9,7 @@ pub fn create_sidebar(
     window: &ApplicationWindow,
     books_count: usize,
     on_book_added: Rc<dyn Fn((ParsedBook, std::path::PathBuf))>,
+    on_nav: Rc<dyn Fn(&'static str)>,
 ) -> Widget {
     sidebar_box.set_size_request(180, -1);
     sidebar_box.add_css_class("sidebar");
@@ -25,6 +26,16 @@ pub fn create_sidebar(
         .hexpand(true)
         .css_classes(vec!["heading".to_string()])
         .build();
+
+    {
+        let gesture = gtk4::GestureClick::new();
+        let nav_cb = on_nav.clone();
+        gesture.connect_pressed(move |_, _, _, _| {
+            nav_cb("home");
+        });
+        app_title.add_controller(gesture);
+        app_title.set_cursor_from_name(Some("pointer"));
+    }
     top_bar.append(&app_title);
 
     let toggle_sidebar_btn = Button::builder()
@@ -56,28 +67,33 @@ pub fn create_sidebar(
 
     let nav_list = ListBox::new();
     nav_list.set_css_classes(&["navigation-sidebar"]);
+    nav_list.set_selection_mode(gtk4::SelectionMode::Single);
 
     let row_all = adw::ActionRow::builder()
         .title("Все книги")
         .subtitle(&books_count.to_string())
+        .activatable(true)
         .build();
     row_all.add_prefix(&Image::from_icon_name("book-open-symbolic"));
 
     let row_recent = adw::ActionRow::builder()
         .title("Недавно открытые")
         .subtitle("—")
+        .activatable(true)
         .build();
     row_recent.add_prefix(&Image::from_icon_name("document-open-recent-symbolic"));
 
     let row_fav = adw::ActionRow::builder()
         .title("Избранное")
         .subtitle("—")
+        .activatable(true)
         .build();
     row_fav.add_prefix(&Image::from_icon_name("starred-symbolic"));
 
     let row_read = adw::ActionRow::builder()
         .title("Прочитано")
         .subtitle("—")
+        .activatable(true)
         .build();
     row_read.add_prefix(&Image::from_icon_name("object-select-symbolic"));
 
@@ -85,6 +101,26 @@ pub fn create_sidebar(
     nav_list.append(&row_recent);
     nav_list.append(&row_fav);
     nav_list.append(&row_read);
+
+    {
+        let nav_cb = on_nav.clone();
+        let nav_list_for_cb = nav_list.clone();
+        nav_list.connect_row_activated(move |_, row| {
+            let id = match row.index() {
+                0 => "all",
+                1 => "recent",
+                2 => "favorite",
+                3 => "read",
+                _ => return,
+            };
+            nav_cb(id);
+        });
+
+        if let Some(row) = nav_list_for_cb.row_at_index(1) {
+            nav_list_for_cb.select_row(Some(&row));
+        }
+    }
+
     content_vbox.append(&nav_list);
 
     let spacer = gtk4::Box::new(Orientation::Vertical, 0);
@@ -106,36 +142,43 @@ pub fn create_sidebar(
         let win_clone = window_ref.clone();
         let cb_inner = cb_add.clone();
 
-        dialog.open(Some(&win_clone), None::<&gtk4::gio::Cancellable>, move |result| {
-            if let Ok(file) = result {
-                if let Some(path) = file.path() {
-                    let txt_parser = TxtParser::new();
-                    let fb2_parser = Fb2Parser::new();
-                    let epub_parser = EpubParser::new();
+        dialog.open(
+            Some(&win_clone),
+            None::<&gtk4::gio::Cancellable>,
+            move |result| {
+                if let Ok(file) = result {
+                    if let Some(path) = file.path() {
+                        let txt_parser = TxtParser::new();
+                        let fb2_parser = Fb2Parser::new();
+                        let epub_parser = EpubParser::new();
 
-                    let parsed_book = if epub_parser.can_parse(&path) {
-                        epub_parser.parse(&path)
-                    } else if fb2_parser.can_parse(&path) {
-                        fb2_parser.parse(&path)
-                    } else if txt_parser.can_parse(&path) {
-                        txt_parser.parse(&path)
-                    } else {
-                        eprintln!("Неподдерживаемый формат файла: {}", path.display());
-                        return;
-                    };
+                        let parsed_book = if epub_parser.can_parse(&path) {
+                            epub_parser.parse(&path)
+                        } else if fb2_parser.can_parse(&path) {
+                            fb2_parser.parse(&path)
+                        } else if txt_parser.can_parse(&path) {
+                            txt_parser.parse(&path)
+                        } else {
+                            eprintln!("Неподдерживаемый формат файла: {}", path.display());
+                            return;
+                        };
 
-                    match parsed_book {
-                        Ok(book) => {
-                            println!("Успешно загружена книга: {} — {}", book.author, book.title);
-                            cb_inner((book, path));
-                        }
-                        Err(err) => {
-                            eprintln!("Ошибка разбора книги: {err}");
+                        match parsed_book {
+                            Ok(book) => {
+                                println!(
+                                    "Успешно загружена книга: {} — {}",
+                                    book.author, book.title
+                                );
+                                cb_inner((book, path));
+                            }
+                            Err(err) => {
+                                eprintln!("Ошибка разбора книги: {err}");
+                            }
                         }
                     }
                 }
-            }
-        });
+            },
+        );
     });
 
     content_vbox.append(&add_btn);
