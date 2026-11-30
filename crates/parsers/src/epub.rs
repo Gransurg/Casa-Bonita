@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 use ebook_core::{BookFormat, CoreError, CoreResult};
-use roxmltree::{Document, Node};
+use roxmltree::Document;
 use crate::{BookParser, ParsedBook, ParsedChapter};
 
 pub struct EpubParser;
@@ -42,7 +42,7 @@ impl EpubParser {
         archive: &mut zip::ZipArchive<fs::File>,
         opf_path: &str,
     ) -> CoreResult<(String, String, Option<Vec<u8>>, Vec<String>, std::collections::HashMap<String, String>)> {
-        let mut opf_content = {
+        let opf_content = { // TODO: Возможно, тут все-таки нужен mut но я не могу никак проверить
             let mut opf_file = archive.by_name(opf_path).map_err(|e| {
                 CoreError::ParseError(format!("не удалось найти OPF файл '{}' в архиве: {e}", opf_path))
             })?;

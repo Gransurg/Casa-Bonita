@@ -51,19 +51,22 @@ fn create_cover_widget(
     cover.upcast()
 }
 
-pub fn create_library_view<F, D>(
-    books: &[(i64, ParsedBook)],
+pub fn create_library_view<F, D, T>(
+    books: &[(i64, bool, ParsedBook)],
     active_book_progress: Option<(f64, i32)>,
     active_book_idx: usize,
     on_open_book: F,
     on_delete_book: D,
+    on_toggle_favorite: T,
 ) -> Widget
 where
     F: Fn(usize) + 'static,
     D: Fn(i64) + 'static,
+    T: Fn(i64) + 'static,
 {
     let open_book = Rc::new(on_open_book);
     let delete_book = Rc::new(on_delete_book);
+    let toggle_favorite = Rc::new(on_toggle_favorite);
 
     let scrolled = ScrolledWindow::builder()
         .hscrollbar_policy(PolicyType::Never)
@@ -92,22 +95,30 @@ where
     welcome_box.append(&subtitle_label);
     content_box.append(&welcome_box);
 
-    if let Some((_, book)) = books.get(active_book_idx) {
+    if let Some((_, _, book)) = books.get(active_book_idx) {
         let cb_banner = open_book.clone();
         let idx = active_book_idx;
-        let banner = create_reading_banner(book, active_book_progress, Rc::new(move || {
-            cb_banner(idx); 
-        }));
+        let banner = create_reading_banner(
+            book,
+            active_book_progress,
+            Rc::new(move || {
+                cb_banner(idx);
+            }),
+        );
         content_box.append(&banner);
-    } else if let Some((_, first_book)) = books.first() {
+    } else if let Some((_, _, first_book)) = books.first() {
         let cb_banner = open_book.clone();
-        let banner = create_reading_banner(first_book, active_book_progress, Rc::new(move || {
-            cb_banner(0);
-        }));
+        let banner = create_reading_banner(
+            first_book,
+            active_book_progress,
+            Rc::new(move || {
+                cb_banner(0);
+            }),
+        );
         content_box.append(&banner);
     }
 
-    let shelf_section = create_shelf_section(books, open_book, delete_book);
+    let shelf_section = create_shelf_section(books, open_book, delete_book, toggle_favorite);
     content_box.append(&shelf_section);
 
     let bottom_spacer = Box::new(Orientation::Vertical, 0);
@@ -232,9 +243,10 @@ fn create_reading_banner(
 }
 
 fn create_shelf_section(
-    books: &[(i64, ParsedBook)],
+    books: &[(i64, bool, ParsedBook)],
     on_open_book: Rc<dyn Fn(usize)>,
     on_delete_book: Rc<dyn Fn(i64)>,
+    on_toggle_favorite: Rc<dyn Fn(i64)>,
 ) -> Widget {
     let section_box = Box::new(Orientation::Vertical, 16);
 
@@ -263,26 +275,37 @@ fn create_shelf_section(
             .build();
         books_grid.append(&empty_lbl);
     } else {
-        let styles = ["book-cover-green", "book-cover-terracotta", "book-cover-slate", "book-cover-sand"];
-        
+        let styles = [
+            "book-cover-green",
+            "book-cover-terracotta",
+            "book-cover-slate",
+            "book-cover-sand",
+        ];
+
         let recent_books = books.iter().take(3);
 
-        for (i, (book_id, book)) in recent_books.enumerate() {
+        for (i, (book_id, is_fav, book)) in recent_books.enumerate() {
             let style = styles[i % styles.len()];
             let cb_open = on_open_book.clone();
             let cb_del = on_delete_book.clone();
+            let cb_fav = on_toggle_favorite.clone();
             let b_id = *book_id;
+            let fav_state = *is_fav;
             let card = create_book_card(
                 &book.title,
                 &book.author,
                 &format!("Глав: {}", book.chapters.len()),
                 &book.cover,
                 style,
+                fav_state,
                 Some(Rc::new(move || {
                     cb_open(i);
                 })),
                 Some(Rc::new(move || {
                     cb_del(b_id);
+                })),
+                Some(Rc::new(move || {
+                    cb_fav(b_id);
                 })),
             );
             books_grid.append(&card);
@@ -299,8 +322,10 @@ pub(crate) fn create_book_card(
     progress: &str,
     cover_bytes: &Option<Vec<u8>>,
     cover_css: &str,
+    is_favorite: bool,
     on_click: Option<Rc<dyn Fn()>>,
     on_delete: Option<Rc<dyn Fn()>>,
+    on_toggle_favorite: Option<Rc<dyn Fn()>>,
 ) -> Widget {
     let card_box = Box::new(Orientation::Vertical, 8);
     card_box.set_size_request(160, -1);
@@ -310,10 +335,62 @@ pub(crate) fn create_book_card(
     let overlay = gtk4::Overlay::new();
     overlay.set_child(Some(&cover_widget));
 
+    let mut hover_only_buttons: Vec<Button> = Vec::new();
+
+    if let Some(fav_cb) = on_toggle_favorite {
+        let icon_name = if is_favorite {
+            "starred-symbolic"
+        } else {
+            "non-starred-symbolic"
+        };
+        let tooltip = if is_favorite {
+            "Убрать из избранного"
+        } else {
+            "Добавить в избранное"
+        };
+
+        let fav_btn = Button::builder()
+            .icon_name(icon_name)
+            .css_classes(vec![
+                "circular".to_string(),
+                "flat".to_string(),
+                "osd".to_string(),
+            ])
+            .halign(gtk4::Align::Start)
+            .valign(gtk4::Align::Start)
+            .margin_top(8)
+            .margin_start(8)
+            .visible(true)
+            .tooltip_text(tooltip)
+            .build();
+
+        let fav_gesture = gtk4::GestureClick::new();
+        fav_gesture.set_button(1);
+        let cb_fav = fav_cb.clone();
+        fav_gesture.connect_pressed(move |gesture, _, _, _| {
+            cb_fav();
+            gesture.set_state(gtk4::EventSequenceState::Claimed);
+        });
+        fav_btn.add_controller(fav_gesture);
+
+        fav_btn.connect_clicked(move |_| {});
+
+        overlay.add_overlay(&fav_btn);
+
+        if !is_favorite {
+            fav_btn.set_visible(false);
+            hover_only_buttons.push(fav_btn);
+        }
+    }
+
     if let Some(del_cb) = on_delete {
         let delete_btn = Button::builder()
             .icon_name("user-trash-symbolic")
-            .css_classes(vec!["circular".to_string(), "flat".to_string(), "osd".to_string()])
+            .css_classes(vec![
+                "circular".to_string(),
+                "flat".to_string(),
+                "osd".to_string(),
+            ])
             .halign(gtk4::Align::End)
             .valign(gtk4::Align::Start)
             .margin_top(8)
@@ -323,29 +400,35 @@ pub(crate) fn create_book_card(
             .build();
 
         let delete_gesture = gtk4::GestureClick::new();
-        delete_gesture.set_button(1); 
+        delete_gesture.set_button(1);
         let cb_del = del_cb.clone();
         delete_gesture.connect_pressed(move |gesture, _, _, _| {
             cb_del();
-            gesture.set_state(gtk4::EventSequenceState::Claimed); 
+            gesture.set_state(gtk4::EventSequenceState::Claimed);
         });
         delete_btn.add_controller(delete_gesture);
 
-        delete_btn.connect_clicked(move |_| {
-        });
-
-        let motion = gtk4::EventControllerMotion::new();
-        let btn_enter = delete_btn.clone();
-        motion.connect_enter(move |_, _, _| {
-            btn_enter.set_visible(true);
-        });
-        let btn_leave = delete_btn.clone();
-        motion.connect_leave(move |_| {
-            btn_leave.set_visible(false);
-        });
-        overlay.add_controller(motion);
+        delete_btn.connect_clicked(move |_| {});
 
         overlay.add_overlay(&delete_btn);
+        hover_only_buttons.push(delete_btn);
+    }
+
+    if !hover_only_buttons.is_empty() {
+        let motion = gtk4::EventControllerMotion::new();
+        let btns_enter = hover_only_buttons.clone();
+        motion.connect_enter(move |_, _, _| {
+            for btn in &btns_enter {
+                btn.set_visible(true);
+            }
+        });
+        let btns_leave = hover_only_buttons;
+        motion.connect_leave(move |_| {
+            for btn in &btns_leave {
+                btn.set_visible(false);
+            }
+        });
+        overlay.add_controller(motion);
     }
 
     card_box.append(&overlay);

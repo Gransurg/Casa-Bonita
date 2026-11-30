@@ -1,5 +1,5 @@
 use adw::prelude::*;
-use gtk4::{Box, Button, Label, Orientation, PolicyType, ScrolledWindow, Widget};
+use gtk4::{Box, Button, Label, Orientation, PolicyType, ScrolledWindow};
 
 pub struct ReaderLayout {
     pub root: Box,

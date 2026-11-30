@@ -1,20 +1,23 @@
-use adw::prelude::*;
 use crate::views::create_book_card;
+use adw::prelude::*;
 use ebook_parsers::ParsedBook;
 use gtk4::{Box, Grid, Label, Orientation, PolicyType, ScrolledWindow, Widget};
 use std::rc::Rc;
 
-pub fn create_all_books_view<F, D>(
-    books: &[(i64, ParsedBook)],
+pub fn create_all_books_view<F, D, T>(
+    books: &[(i64, bool, ParsedBook)],
     on_open_book: F,
     on_delete_book: D,
+    on_toggle_favorite: T,
 ) -> Widget
 where
     F: Fn(usize) + 'static,
     D: Fn(i64) + 'static,
+    T: Fn(i64) + 'static,
 {
     let open_book = Rc::new(on_open_book);
     let delete_book = Rc::new(on_delete_book);
+    let toggle_favorite = Rc::new(on_toggle_favorite);
 
     let scrolled = ScrolledWindow::builder()
         .hscrollbar_policy(PolicyType::Never)
@@ -66,11 +69,13 @@ where
         ];
         let columns: usize = 5;
 
-        for (i, (book_id, book)) in books.iter().enumerate() {
+        for (i, (book_id, is_fav, book)) in books.iter().enumerate() {
             let style = styles[i % styles.len()];
             let cb_open = open_book.clone();
             let cb_del = delete_book.clone();
+            let cb_fav = toggle_favorite.clone();
             let b_id = *book_id;
+            let fav_state = *is_fav;
             let idx = i;
 
             let card = create_book_card(
@@ -79,8 +84,10 @@ where
                 &format!("Глав: {}", book.chapters.len()),
                 &book.cover,
                 style,
+                fav_state,
                 Some(Rc::new(move || cb_open(idx))),
                 Some(Rc::new(move || cb_del(b_id))),
+                Some(Rc::new(move || cb_fav(b_id))),
             );
 
             let row = (i / columns) as i32;

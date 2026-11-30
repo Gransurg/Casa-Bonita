@@ -1,10 +1,10 @@
+mod all_books_view;
 mod auth_view;
+pub mod reader_zone;
 mod register_view;
 mod sidebar;
 mod views;
 mod pagination;
-pub mod reader_zone;
-mod all_books_view;
 
 use adw::prelude::*;
 use adw::{Application, ApplicationWindow, HeaderBar};
@@ -83,35 +83,45 @@ fn build_ui(app: &Application) {
     main_area.append(&header_bar);
 
     let conn_for_books = db_conn.clone();
-    let load_books_from_db = move || -> Vec<(i64, ebook_parsers::ParsedBook)> {
+    let load_books_from_db = move || -> Vec<(i64, bool, ebook_parsers::ParsedBook)> {
         let conn = conn_for_books.borrow();
-        let mut stmt = conn.prepare("SELECT book_id, last_position, percentage FROM reading_progress").unwrap();
-        let rows = stmt.query_map([], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?, row.get::<_, f64>(2)?))
-        }).unwrap();
+        let mut stmt = conn
+            .prepare("SELECT book_id, last_position, percentage FROM reading_progress")
+            .unwrap();
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, f64>(2)?,
+                ))
+            })
+            .unwrap();
 
         for r in rows {
             println!("DEBUG DB PROGRESS: {:?}", r);
         }
+
         match ebook_db::BookRepository::get_all_books(&conn) {
             Ok(book_models) => {
                 let mut parsed_books = Vec::new();
                 for m in book_models {
                     let file_path_str = m.file_path.to_string_lossy();
-                    let book_id: i64 = match conn.query_row(
-                        "SELECT id FROM books WHERE file_path = ?1",
+                    let (book_id, is_fav_int): (i64, i64) = match conn.query_row(
+                        "SELECT id, is_favorite FROM books WHERE file_path = ?1",
                         rusqlite::params![file_path_str.as_ref()],
-                        |row| row.get(0),
+                        |row| Ok((row.get(0)?, row.get(1)?)),
                     ) {
-                        Ok(id) => id,
+                        Ok(val) => val,
                         Err(err) => {
                             eprintln!(
-                                "Не удалось получить id книги по пути {}: {err}",
+                                "Не удалось получить id и is_favorite по пути {}: {err}",
                                 m.file_path.display()
                             );
                             continue;
                         }
                     };
+                    let is_favorite = is_fav_int != 0;
 
                     let mut parsed_ok = false;
 
@@ -119,11 +129,15 @@ fn build_ui(app: &Application) {
                     if epub_parser.can_parse(&m.file_path) {
                         match epub_parser.parse(&m.file_path) {
                             Ok(parsed) => {
-                                parsed_books.push((book_id, parsed));
+                                parsed_books.push((book_id, is_favorite, parsed));
                                 parsed_ok = true;
                             }
                             Err(err) => {
-                                eprintln!("[Load Error] Не удалось распарсить EPUB '{}': {}", m.file_path.display(), err);
+                                eprintln!(
+                                    "[Load Error] Не удалось распарсить EPUB '{}': {}",
+                                    m.file_path.display(),
+                                    err
+                                );
                             }
                         }
                     }
@@ -132,12 +146,16 @@ fn build_ui(app: &Application) {
                         let fb2_parser = ebook_parsers::Fb2Parser::new();
                         match fb2_parser.parse(&m.file_path) {
                             Ok(parsed) => {
-                                parsed_books.push((book_id, parsed));
+                                parsed_books.push((book_id, is_favorite, parsed));
                                 parsed_ok = true;
                             }
                             Err(err) => {
                                 if fb2_parser.can_parse(&m.file_path) {
-                                    eprintln!("[Load Error] Не удалось распарсить FB2 '{}': {}", m.file_path.display(), err);
+                                    eprintln!(
+                                        "[Load Error] Не удалось распарсить FB2 '{}': {}",
+                                        m.file_path.display(),
+                                        err
+                                    );
                                 }
                             }
                         }
@@ -146,9 +164,12 @@ fn build_ui(app: &Application) {
                     if !parsed_ok {
                         let txt_parser = ebook_parsers::TxtParser::new();
                         if let Ok(parsed) = txt_parser.parse(&m.file_path) {
-                            parsed_books.push((book_id, parsed));
+                            parsed_books.push((book_id, is_favorite, parsed));
                         } else {
-                            eprintln!("[Load Error] Полностью не удалось определить формат файла: {}", m.file_path.display());
+                            eprintln!(
+                                "[Load Error] Полностью не удалось определить формат файла: {}",
+                                m.file_path.display()
+                            );
                         }
                     }
                 }
@@ -161,8 +182,10 @@ fn build_ui(app: &Application) {
         }
     };
 
-    let books: Rc<RefCell<Vec<(i64, ebook_parsers::ParsedBook)>>> =
+    let books: Rc<RefCell<Vec<(i64, bool, ebook_parsers::ParsedBook)>>> =
         Rc::new(RefCell::new(load_books_from_db()));
+
+    let active_filter_mode: Rc<RefCell<&'static str>> = Rc::new(RefCell::new("all"));
 
     let refresh_library: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
     let refresh_all_books_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
@@ -181,14 +204,17 @@ fn build_ui(app: &Application) {
         let stack = views_stack.clone();
         let refresh_all = refresh_all_books_cell.clone();
         let refresh_library_for_nav = refresh_library.clone();
+        let filter_mode = active_filter_mode.clone();
         Rc::new(move |nav_id: &'static str| match nav_id {
             "home" | "recent" => {
+                *filter_mode.borrow_mut() = "all";
                 if let Some(refresh) = refresh_library_for_nav.borrow().as_ref() {
                     refresh();
                 }
                 stack.set_visible_child_name("library");
             }
             "all" | "favorite" | "read" => {
+                *filter_mode.borrow_mut() = nav_id;
                 if let Some(refresh) = refresh_all.borrow().as_ref() {
                     refresh();
                 }
@@ -196,6 +222,62 @@ fn build_ui(app: &Application) {
             }
             _ => {}
         })
+    };
+
+    let toggle_favorite_handler: Rc<RefCell<Option<Rc<dyn Fn(i64)>>>> = Rc::new(RefCell::new(None));
+    {
+        let db_conn_fav = db_conn.clone();
+        let books_fav = books.clone();
+        let refresh_lib_fav = refresh_library.clone();
+        let refresh_all_fav = refresh_all_books_cell.clone();
+        let stack_fav = views_stack.clone();
+
+        *toggle_favorite_handler.borrow_mut() = Some(Rc::new(move |book_id: i64| {
+            let current_child = stack_fav.visible_child_name();
+
+            let mut new_state_int: i64 = 0;
+            let mut found = false;
+
+            if let Some((_, is_fav, _)) = books_fav
+                .borrow_mut()
+                .iter_mut()
+                .find(|(id, _, _)| *id == book_id)
+            {
+                *is_fav = !*is_fav;
+                new_state_int = if *is_fav { 1 } else { 0 };
+                found = true;
+            }
+
+            if !found {
+                return;
+            }
+
+            {
+                let conn = db_conn_fav.borrow();
+                if let Err(err) = conn.execute(
+                    "UPDATE books SET is_favorite = ?1 WHERE id = ?2",
+                    rusqlite::params![new_state_int, book_id],
+                ) {
+                    eprintln!("Не удалось обновить is_favorite для книги {book_id}: {err}");
+                }
+            }
+
+            if let Some(refresh_fn) = refresh_lib_fav.borrow().as_ref() {
+                refresh_fn();
+            }
+            if let Some(refresh_fn) = refresh_all_fav.borrow().as_ref() {
+                refresh_fn();
+            }
+
+            if let Some(name) = current_child {
+                stack_fav.set_visible_child_name(&name);
+            }
+        }));
+    }
+
+    let get_fav_cb = {
+        let handler_ref = toggle_favorite_handler.clone();
+        move || handler_ref.borrow().as_ref().unwrap().clone()
     };
 
     let db_conn_for_del = db_conn.clone();
@@ -230,19 +312,18 @@ fn build_ui(app: &Application) {
             let win_sb = win_sb.clone();
             let stack_inner = stack_del.clone();
 
-            let dialog = gtk4::MessageDialog::new(
-                Some(&window_ref),
-                gtk4::DialogFlags::MODAL,
-                gtk4::MessageType::Warning,
-                gtk4::ButtonsType::OkCancel,
-                "Удалить книгу?",
+            let dialog = adw::AlertDialog::new(
+                Some("Удалить книгу?"),
+                Some("Вы действительно хотите удалить эту книгу из библиотеки? Прогресс чтения также будет удален."),
             );
-            dialog.set_secondary_text(Some(
-                "Вы действительно хотите удалить эту книгу из библиотеки? Прогресс чтения также будет удален.",
-            ));
+            dialog.add_response("cancel", "Отмена");
+            dialog.add_response("delete", "Удалить");
+            dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+            dialog.set_default_response(Some("cancel"));
+            dialog.set_close_response("cancel");
 
-            dialog.connect_response(move |dlg, response| {
-                if response == gtk4::ResponseType::Ok {
+            dialog.connect_response(None, move |dlg, response| {
+                if response == "delete" {
                     let current_child = stack_inner.visible_child_name();
 
                     let conn = db_conn_ref.borrow();
@@ -256,7 +337,7 @@ fn build_ui(app: &Application) {
                     );
                     drop(conn);
 
-                    books_ref.borrow_mut().retain(|(id, _)| *id != book_id);
+                    books_ref.borrow_mut().retain(|(id, _, _)| *id != book_id);
 
                     while let Some(child) = sb_container.first_child() {
                         sb_container.remove(&child);
@@ -292,7 +373,7 @@ fn build_ui(app: &Application) {
                 dlg.close();
             });
 
-            dialog.show();
+            dialog.present(Some(&window_ref));
         })
     };
 
@@ -301,6 +382,7 @@ fn build_ui(app: &Application) {
         let books_ref = books.clone();
         let db_conn_for_views = db_conn.clone();
         let del_cb = on_delete_book.clone();
+        let fav_cb_getter = get_fav_cb.clone();
 
         Rc::new(move |on_open_book_cb: Rc<dyn Fn(usize)>| {
             let b_list = books_ref.borrow();
@@ -311,16 +393,17 @@ fn build_ui(app: &Application) {
             {
                 let conn = db_conn_for_views.borrow();
                 let mut stmt = match conn
-                    .prepare("SELECT book_id FROM reading_progress ORDER BY last_read_at DESC") {
-                        Ok(s) => s,
-                        Err(_) => return,
-                    };
+                    .prepare("SELECT book_id FROM reading_progress ORDER BY last_read_at DESC")
+                {
+                    Ok(s) => s,
+                    Err(_) => return,
+                };
 
                 let ids_iter = stmt.query_map([], |row| row.get::<_, i64>(0)).unwrap();
 
                 for id_res in ids_iter {
                     let Ok(b_id) = id_res else { continue };
-                    if let Some(pos) = b_list.iter().position(|(id, _)| *id == b_id) {
+                    if let Some(pos) = b_list.iter().position(|(id, _, _)| *id == b_id) {
                         active_idx = Some(pos);
 
                         if let Ok(Some((last_pos, percentage, _))) =
@@ -341,6 +424,7 @@ fn build_ui(app: &Application) {
 
             let active_idx = active_idx.unwrap_or(0);
             let del_cb_inner = del_cb.clone();
+            let fav_cb_inner = fav_cb_getter();
 
             let library_view = create_library_view(
                 &b_list,
@@ -351,6 +435,9 @@ fn build_ui(app: &Application) {
                 },
                 move |id| {
                     (*del_cb_inner)(id);
+                },
+                move |id| {
+                    (*fav_cb_inner)(id);
                 },
             );
 
@@ -380,7 +467,7 @@ fn build_ui(app: &Application) {
 
         *open_book_handler.borrow_mut() = Some(Rc::new(move |book_index: usize| {
             let b_list = books_for_reader.borrow();
-            if let Some((book_id, book)) = b_list.get(book_index) {
+            if let Some((book_id, _, book)) = b_list.get(book_index) {
                 let sidebar_b = sidebar_for_reader.clone();
                 let ref_cell_inner = ref_cell_for_reader.clone();
                 let _handler_weak_inner = handler_weak.clone();
@@ -411,16 +498,31 @@ fn build_ui(app: &Application) {
         let books_ref = books.clone();
         let del_cb = on_delete_book.clone();
         let get_cb = get_open_cb.clone();
+        let fav_cb_getter = get_fav_cb.clone();
+        let filter_mode = active_filter_mode.clone();
 
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
             let b_list = books_ref.borrow();
+            let mode = *filter_mode.borrow();
+
+            let filtered_books: Vec<(i64, bool, ebook_parsers::ParsedBook)> = match mode {
+                "favorite" => b_list
+                    .iter()
+                    .filter(|(_, is_fav, _)| *is_fav)
+                    .cloned()
+                    .collect(),
+                _ => b_list.clone(),
+            };
+
             let on_open = get_cb();
             let del = del_cb.clone();
+            let fav = fav_cb_getter();
 
             let view = all_books_view::create_all_books_view(
-                &b_list,
+                &filtered_books,
                 move |idx| on_open(idx),
                 move |id| (*del)(id),
+                move |id| (*fav)(id),
             );
 
             if let Some(old) = stack_ref.child_by_name("all_books") {
@@ -474,7 +576,7 @@ fn build_ui(app: &Application) {
                 }
                 drop(conn);
 
-                books_for_add.borrow_mut().push((inserted_id, book));
+                books_for_add.borrow_mut().push((inserted_id, false, book));
 
                 while let Some(child) = sidebar_container_for_add.first_child() {
                     sidebar_container_for_add.remove(&child);
