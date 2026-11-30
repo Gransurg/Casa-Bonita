@@ -206,14 +206,14 @@ fn build_ui(app: &Application) {
         let refresh_library_for_nav = refresh_library.clone();
         let filter_mode = active_filter_mode.clone();
         Rc::new(move |nav_id: &'static str| match nav_id {
-            "home" | "recent" => {
+            "home" => {
                 *filter_mode.borrow_mut() = "all";
                 if let Some(refresh) = refresh_library_for_nav.borrow().as_ref() {
                     refresh();
                 }
                 stack.set_visible_child_name("library");
             }
-            "all" | "favorite" | "read" => {
+            "all" | "favorite" | "read" | "recent" => {
                 *filter_mode.borrow_mut() = nav_id;
                 if let Some(refresh) = refresh_all.borrow().as_ref() {
                     refresh();
@@ -224,6 +224,73 @@ fn build_ui(app: &Application) {
         })
     };
 
+    let update_sidebar = {
+        let sidebar_box = sidebar_container.clone();
+        let window_ref = window.clone();
+        let books_ref = books.clone();
+        let db_conn_ref = db_conn.clone();
+        let add_cb_cell = add_callback_cell.clone();
+        let nav_cb = nav_callback.clone();
+        let stack_ref = views_stack.clone();
+        let filter_mode_ref = active_filter_mode.clone();
+
+        Rc::new(move || {
+            while let Some(child) = sidebar_box.first_child() {
+                sidebar_box.remove(&child);
+            }
+
+            let current_books = books_ref.borrow();
+            let current_count = current_books.len();
+            let fav_count = current_books.iter().filter(|(_, is_fav, _)| *is_fav).count();
+            drop(current_books);
+
+            let (recent_count, read_count) = {
+                let conn = db_conn_ref.borrow();
+                let recent = conn
+                    .query_row("SELECT COUNT(*) FROM reading_progress", [], |row| {
+                        row.get::<_, i64>(0)
+                    })
+                    .unwrap_or(0) as usize;
+
+                let read = conn
+                    .query_row(
+                        "SELECT COUNT(*) FROM reading_progress WHERE percentage >= 99.9",
+                        [],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .unwrap_or(0) as usize;
+
+                (recent, read)
+            };
+
+            let current_child = stack_ref.visible_child_name();
+            let mode = *filter_mode_ref.borrow();
+            let active_nav_idx = match current_child.as_deref() {
+                Some("all_books") => match mode {
+                    "recent" => 1,
+                    "favorite" => 2,
+                    "read" => 3,
+                    _ => 0,
+                },
+                _ => 0,
+            };
+
+            if let Some(add_fn) = add_cb_cell.borrow().as_ref().cloned() {
+                sidebar::create_sidebar(
+                    &sidebar_box,
+                    &window_ref,
+                    current_count,
+                    recent_count,
+                    fav_count,
+                    read_count,
+                    active_nav_idx,
+                    add_fn,
+                    nav_cb.clone(),
+                );
+            }
+        })
+    };
+
     let toggle_favorite_handler: Rc<RefCell<Option<Rc<dyn Fn(i64)>>>> = Rc::new(RefCell::new(None));
     {
         let db_conn_fav = db_conn.clone();
@@ -231,6 +298,7 @@ fn build_ui(app: &Application) {
         let refresh_lib_fav = refresh_library.clone();
         let refresh_all_fav = refresh_all_books_cell.clone();
         let stack_fav = views_stack.clone();
+        let update_sb_fav = update_sidebar.clone();
 
         *toggle_favorite_handler.borrow_mut() = Some(Rc::new(move |book_id: i64| {
             let current_child = stack_fav.visible_child_name();
@@ -268,8 +336,10 @@ fn build_ui(app: &Application) {
             if let Some(refresh_fn) = refresh_all_fav.borrow().as_ref() {
                 refresh_fn();
             }
+            update_sb_fav();
 
             if let Some(name) = current_child {
+                stack_fav.set_visible_child_name("");
                 stack_fav.set_visible_child_name(&name);
             }
         }));
@@ -284,33 +354,25 @@ fn build_ui(app: &Application) {
     let books_for_del = books.clone();
     let window_for_del = window.clone();
     let refresh_library_for_del = refresh_library.clone();
-    let sidebar_container_for_del = sidebar_container.clone();
-    let window_for_del_sb = window.clone();
     let stack_for_del = views_stack.clone();
 
     let on_delete_book: Rc<dyn Fn(i64)> = {
         let window_for_del = window_for_del.clone();
-        let db_conn_for_del = db_conn_for_del.clone();
-        let books_for_del = books_for_del.clone();
+        let db_conn_ref = db_conn_for_del.clone();
+        let books_ref = books_for_del.clone();
         let refresh_library_for_del = refresh_library_for_del.clone();
         let refresh_all_books_for_del = refresh_all_books_cell.clone();
-        let add_cb_cell_for_del = add_callback_cell.clone();
-        let nav_cb_for_del = nav_callback.clone();
-        let sb_container = sidebar_container_for_del.clone();
-        let win_sb = window_for_del_sb.clone();
         let stack_del = stack_for_del.clone();
+        let update_sb_del = update_sidebar.clone();
 
         Rc::new(move |book_id: i64| {
             let window_ref = window_for_del.clone();
-            let db_conn_ref = db_conn_for_del.clone();
-            let books_ref = books_for_del.clone();
+            let db_conn_ref = db_conn_ref.clone();
+            let books_ref = books_ref.clone();
             let refresh_cell = refresh_library_for_del.clone();
             let refresh_all = refresh_all_books_for_del.clone();
-            let add_cb_cell = add_cb_cell_for_del.clone();
-            let nav_cb = nav_cb_for_del.clone();
-            let sb_container = sb_container.clone();
-            let win_sb = win_sb.clone();
             let stack_inner = stack_del.clone();
+            let update_sb_inner = update_sb_del.clone();
 
             let dialog = adw::AlertDialog::new(
                 Some("Удалить книгу?"),
@@ -339,25 +401,7 @@ fn build_ui(app: &Application) {
 
                     books_ref.borrow_mut().retain(|(id, _, _)| *id != book_id);
 
-                    while let Some(child) = sb_container.first_child() {
-                        sb_container.remove(&child);
-                    }
-                    let current_count = books_ref.borrow().len();
-                    let active_nav_idx = if current_child.as_deref() == Some("all_books") {
-                        0
-                    } else {
-                        1
-                    };
-
-                    let add_fn = add_cb_cell.borrow().as_ref().unwrap().clone();
-                    sidebar::create_sidebar(
-                        &sb_container,
-                        &win_sb,
-                        current_count,
-                        active_nav_idx,
-                        add_fn,
-                        nav_cb.clone(),
-                    );
+                    update_sb_inner();
 
                     if let Some(refresh_fn) = refresh_cell.borrow().as_ref() {
                         refresh_fn();
@@ -367,6 +411,7 @@ fn build_ui(app: &Application) {
                     }
 
                     if let Some(name) = current_child {
+                        stack_inner.set_visible_child_name("");
                         stack_inner.set_visible_child_name(&name);
                     }
                 }
@@ -462,23 +507,25 @@ fn build_ui(app: &Application) {
         let sidebar_for_reader = sidebar_container.clone();
         let books_for_reader = books.clone();
         let ref_cell_for_reader = refresh_library.clone();
-        let handler_weak = Rc::downgrade(&open_book_handler);
         let db_conn_for_open = db_conn.clone();
+        let update_sb_reader = update_sidebar.clone();
 
         *open_book_handler.borrow_mut() = Some(Rc::new(move |book_index: usize| {
             let b_list = books_for_reader.borrow();
             if let Some((book_id, _, book)) = b_list.get(book_index) {
                 let sidebar_b = sidebar_for_reader.clone();
                 let ref_cell_inner = ref_cell_for_reader.clone();
-                let _handler_weak_inner = handler_weak.clone();
                 let db_conn_reader = db_conn_for_open.clone();
+                let update_sb_inner = update_sb_reader.clone();
 
-                let reader = reader_zone::create_reader_view(book, *book_id, db_conn_reader, move || {
-                    sidebar_b.set_visible(true);
-                    if let Some(refresh_rc) = ref_cell_inner.borrow().as_ref() {
-                        refresh_rc();
-                    }
-                });
+                let reader =
+                    reader_zone::create_reader_view(book, *book_id, db_conn_reader, move || {
+                        sidebar_b.set_visible(true);
+                        update_sb_inner();
+                        if let Some(refresh_rc) = ref_cell_inner.borrow().as_ref() {
+                            refresh_rc();
+                        }
+                    });
 
                 if let Some(old_reader) = stack_for_reader.child_by_name("reader") {
                     stack_for_reader.remove(&old_reader);
@@ -496,6 +543,7 @@ fn build_ui(app: &Application) {
     {
         let stack_ref = views_stack.clone();
         let books_ref = books.clone();
+        let db_conn_for_refresh = db_conn.clone();
         let del_cb = on_delete_book.clone();
         let get_cb = get_open_cb.clone();
         let fav_cb_getter = get_fav_cb.clone();
@@ -505,14 +553,40 @@ fn build_ui(app: &Application) {
             let b_list = books_ref.borrow();
             let mode = *filter_mode.borrow();
 
-            let filtered_books: Vec<(i64, bool, ebook_parsers::ParsedBook)> = match mode {
-                "favorite" => b_list
-                    .iter()
-                    .filter(|(_, is_fav, _)| *is_fav)
-                    .cloned()
-                    .collect(),
-                _ => b_list.clone(),
+            let recent_book_ids: Vec<i64> = match mode {
+                "recent" => {
+                    let conn = db_conn_for_refresh.borrow();
+                    let mut stmt = conn
+                        .prepare("SELECT book_id FROM reading_progress ORDER BY last_read_at DESC")
+                        .ok();
+                    if let Some(mut s) = stmt {
+                        s.query_map([], |row| row.get::<_, i64>(0))
+                            .map(|iter| iter.filter_map(Result::ok).collect())
+                            .unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    }
+                }
+                _ => Vec::new(),
             };
+
+            let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> = b_list
+                .iter()
+                .enumerate()
+                .filter(|(_, (book_id, is_fav, _))| match mode {
+                    "favorite" => *is_fav,
+                    "recent" => recent_book_ids.contains(book_id),
+                    _ => true,
+                })
+                .map(|(orig_idx, item)| (orig_idx, item.clone()))
+                .collect();
+
+            let orig_indices: Vec<usize> =
+                filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
+            let filtered_books: Vec<(i64, bool, ebook_parsers::ParsedBook)> = filtered_with_indices
+                .into_iter()
+                .map(|(_, item)| item)
+                .collect();
 
             let on_open = get_cb();
             let del = del_cb.clone();
@@ -520,7 +594,12 @@ fn build_ui(app: &Application) {
 
             let view = all_books_view::create_all_books_view(
                 &filtered_books,
-                move |idx| on_open(idx),
+                mode,
+                move |filtered_idx| {
+                    if let Some(&orig_idx) = orig_indices.get(filtered_idx) {
+                        on_open(orig_idx);
+                    }
+                },
                 move |id| (*del)(id),
                 move |id| (*fav)(id),
             );
@@ -539,91 +618,67 @@ fn build_ui(app: &Application) {
         let conn_for_add = db_conn.clone();
         let ref_cell_for_add = refresh_library.clone();
         let refresh_all_for_add = refresh_all_books_cell.clone();
-        let nav_cb_for_add = nav_callback.clone();
-        let sidebar_container_for_add = sidebar_container.clone();
-        let window_for_add = window.clone();
         let stack_for_add = views_stack.clone();
+        let update_sb_add = update_sidebar.clone();
 
         let cb = add_callback_cell.clone();
 
         let inner_cb = {
             let cb = cb.clone();
-            Rc::new(move |(book, file_path): (ebook_parsers::ParsedBook, std::path::PathBuf)| {
-                println!(
-                    "Добавлена книга: {} (глав: {})",
-                    book.title,
-                    book.chapters.len()
-                );
+            Rc::new(
+                move |(book, file_path): (ebook_parsers::ParsedBook, std::path::PathBuf)| {
+                    println!(
+                        "Добавлена книга: {} (глав: {})",
+                        book.title,
+                        book.chapters.len()
+                    );
 
-                let current_child = stack_for_add.visible_child_name();
+                    let current_child = stack_for_add.visible_child_name();
 
-                let book_uuid = uuid::Uuid::new_v4().to_string();
-                let new_book_model = ebook_core::Book::new(
-                    book_uuid,
-                    book.title.clone(),
-                    book.author.clone(),
-                    book.format,
-                    file_path,
-                    chrono::Utc::now().timestamp(),
-                );
+                    let book_uuid = uuid::Uuid::new_v4().to_string();
+                    let new_book_model = ebook_core::Book::new(
+                        book_uuid,
+                        book.title.clone(),
+                        book.author.clone(),
+                        book.format,
+                        file_path,
+                        chrono::Utc::now().timestamp(),
+                    );
 
-                let conn = conn_for_add.borrow();
-                let mut inserted_id = 0_i64;
-                if let Err(err) = ebook_db::BookRepository::insert_book(&conn, &new_book_model) {
-                    eprintln!("Не удалось сохранить книгу в базу данных: {err}");
-                } else {
-                    inserted_id = conn.last_insert_rowid();
-                }
-                drop(conn);
+                    let conn = conn_for_add.borrow();
+                    let mut inserted_id = 0_i64;
+                    if let Err(err) = ebook_db::BookRepository::insert_book(&conn, &new_book_model)
+                    {
+                        eprintln!("Не удалось сохранить книгу в базу данных: {err}");
+                    } else {
+                        inserted_id = conn.last_insert_rowid();
+                    }
+                    drop(conn);
 
-                books_for_add.borrow_mut().push((inserted_id, false, book));
+                    books_for_add.borrow_mut().push((inserted_id, false, book));
 
-                while let Some(child) = sidebar_container_for_add.first_child() {
-                    sidebar_container_for_add.remove(&child);
-                }
-                let current_count = books_for_add.borrow().len();
-                let active_nav_idx = if current_child.as_deref() == Some("all_books") {
-                    0
-                } else {
-                    1
-                };
+                    update_sb_add();
 
-                let add_fn = cb.borrow().as_ref().unwrap().clone();
-                sidebar::create_sidebar(
-                    &sidebar_container_for_add,
-                    &window_for_add,
-                    current_count,
-                    active_nav_idx,
-                    add_fn,
-                    nav_cb_for_add.clone(),
-                );
+                    if let Some(refresh_rc) = ref_cell_for_add.borrow().as_ref() {
+                        refresh_rc();
+                    }
+                    if let Some(refresh_rc) = refresh_all_for_add.borrow().as_ref() {
+                        refresh_rc();
+                    }
 
-                if let Some(refresh_rc) = ref_cell_for_add.borrow().as_ref() {
-                    refresh_rc();
-                }
-                if let Some(refresh_rc) = refresh_all_for_add.borrow().as_ref() {
-                    refresh_rc();
-                }
-
-                if let Some(name) = current_child {
-                    stack_for_add.set_visible_child_name(&name);
-                }
-            })
+                    if let Some(name) = current_child {
+                        stack_for_add.set_visible_child_name("");
+                        stack_for_add.set_visible_child_name(&name);
+                    }
+                },
+            )
         };
 
         *cb.borrow_mut() = Some(inner_cb.clone());
         inner_cb
     };
 
-    let initial_books_count = books.borrow().len();
-    sidebar::create_sidebar(
-        &sidebar_container,
-        &window,
-        initial_books_count,
-        1,
-        on_book_added.clone(),
-        nav_callback.clone(),
-    );
+    update_sidebar();
 
     let stack_for_reg = views_stack.clone();
     let sidebar_for_guest_auth = sidebar_container.clone();

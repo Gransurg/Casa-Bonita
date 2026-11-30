@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 pub fn create_all_books_view<F, D, T>(
     books: &[(i64, bool, ParsedBook)],
+    filter_mode: &str,
     on_open_book: F,
     on_delete_book: D,
     on_toggle_favorite: T,
@@ -30,14 +31,37 @@ where
     content_box.set_margin_top(24);
     content_box.set_margin_bottom(24);
 
+    let (title_text, subtitle_text, empty_text) = match filter_mode {
+        "favorite" => (
+            "Избранное".to_string(),
+            format!("Всего в избранном: {}", books.len()),
+            "В избранном пока нет книг".to_string(),
+        ),
+        "recent" => (
+            "Недавно открытые".to_string(),
+            format!("Всего недавно открытых: {}", books.len()),
+            "Нет недавно открытых книг".to_string(),
+        ),
+        "read" => (
+            "Прочитано".to_string(),
+            format!("Всего прочитано: {}", books.len()),
+            "Нет прочитанных книг".to_string(),
+        ),
+        _ => (
+            "Все книги".to_string(),
+            format!("Всего в библиотеке: {}", books.len()),
+            "Пока нет добавленных книг".to_string(),
+        ),
+    };
+
     let header_box = Box::new(Orientation::Vertical, 6);
     let title_label = Label::builder()
-        .label("Все книги")
+        .label(&title_text) 
         .halign(gtk4::Align::Start)
         .css_classes(vec!["title-1".to_string()])
         .build();
     let subtitle_label = Label::builder()
-        .label(format!("Всего в библиотеке: {}", books.len()))
+        .label(&subtitle_text) 
         .halign(gtk4::Align::Start)
         .css_classes(vec!["dim-label".to_string()])
         .build();
@@ -47,7 +71,7 @@ where
 
     if books.is_empty() {
         let empty_lbl = Label::builder()
-            .label("Пока нет добавленных книг")
+            .label(&empty_text) 
             .halign(gtk4::Align::Start)
             .css_classes(vec!["dim-label".to_string()])
             .margin_top(24)

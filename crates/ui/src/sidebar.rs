@@ -5,9 +5,12 @@ use gtk4::{Button, Image, Label, ListBox, Orientation, PolicyType, ScrolledWindo
 use std::rc::Rc;
 
 pub fn create_sidebar(
-    sidebar_box:&gtk4::Box,
+    sidebar_box: &gtk4::Box,
     window: &ApplicationWindow,
     books_count: usize,
+    recent_count: usize,
+    favorites_count: usize,
+    read_count: usize,
     selected_nav_index: i32,
     on_book_added: Rc<dyn Fn((ParsedBook, std::path::PathBuf))>,
     on_nav: Rc<dyn Fn(&'static str)>,
@@ -79,21 +82,21 @@ pub fn create_sidebar(
 
     let row_recent = adw::ActionRow::builder()
         .title("Недавно открытые")
-        .subtitle("—")
+        .subtitle(&recent_count.to_string())
         .activatable(true)
         .build();
     row_recent.add_prefix(&Image::from_icon_name("document-open-recent-symbolic"));
 
     let row_fav = adw::ActionRow::builder()
         .title("Избранное")
-        .subtitle("—")
+        .subtitle(&favorites_count.to_string())
         .activatable(true)
         .build();
     row_fav.add_prefix(&Image::from_icon_name("starred-symbolic"));
 
     let row_read = adw::ActionRow::builder()
         .title("Прочитано")
-        .subtitle("—")
+        .subtitle(&read_count.to_string())
         .activatable(true)
         .build();
     row_read.add_prefix(&Image::from_icon_name("object-select-symbolic"));
