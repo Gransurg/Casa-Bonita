@@ -181,24 +181,14 @@ fn build_ui(app: &Application) {
         let stack = views_stack.clone();
         let refresh_all = refresh_all_books_cell.clone();
         let refresh_library_for_nav = refresh_library.clone();
-        let get_open_cb_for_nav = get_open_cb.clone();
         Rc::new(move |nav_id: &'static str| match nav_id {
             "home" | "recent" => {
                 if let Some(refresh) = refresh_library_for_nav.borrow().as_ref() {
                     refresh();
-                } else {
-                    let cb = get_open_cb_for_nav();
-                    let _ = cb;
                 }
                 stack.set_visible_child_name("library");
             }
-            "all" => {
-                if let Some(refresh) = refresh_all.borrow().as_ref() {
-                    refresh();
-                }
-                stack.set_visible_child_name("all_books");
-            }
-            "favorite" | "read" => {
+            "all" | "favorite" | "read" => {
                 if let Some(refresh) = refresh_all.borrow().as_ref() {
                     refresh();
                 }
@@ -214,6 +204,7 @@ fn build_ui(app: &Application) {
     let refresh_library_for_del = refresh_library.clone();
     let sidebar_container_for_del = sidebar_container.clone();
     let window_for_del_sb = window.clone();
+    let stack_for_del = views_stack.clone();
 
     let on_delete_book: Rc<dyn Fn(i64)> = {
         let window_for_del = window_for_del.clone();
@@ -225,6 +216,7 @@ fn build_ui(app: &Application) {
         let nav_cb_for_del = nav_callback.clone();
         let sb_container = sidebar_container_for_del.clone();
         let win_sb = window_for_del_sb.clone();
+        let stack_del = stack_for_del.clone();
 
         Rc::new(move |book_id: i64| {
             let window_ref = window_for_del.clone();
@@ -236,6 +228,7 @@ fn build_ui(app: &Application) {
             let nav_cb = nav_cb_for_del.clone();
             let sb_container = sb_container.clone();
             let win_sb = win_sb.clone();
+            let stack_inner = stack_del.clone();
 
             let dialog = gtk4::MessageDialog::new(
                 Some(&window_ref),
@@ -250,6 +243,8 @@ fn build_ui(app: &Application) {
 
             dialog.connect_response(move |dlg, response| {
                 if response == gtk4::ResponseType::Ok {
+                    let current_child = stack_inner.visible_child_name();
+
                     let conn = db_conn_ref.borrow();
                     let _ = conn.execute(
                         "DELETE FROM books WHERE id = ?1",
@@ -267,12 +262,18 @@ fn build_ui(app: &Application) {
                         sb_container.remove(&child);
                     }
                     let current_count = books_ref.borrow().len();
+                    let active_nav_idx = if current_child.as_deref() == Some("all_books") {
+                        0
+                    } else {
+                        1
+                    };
 
                     let add_fn = add_cb_cell.borrow().as_ref().unwrap().clone();
                     sidebar::create_sidebar(
                         &sb_container,
                         &win_sb,
                         current_count,
+                        active_nav_idx,
                         add_fn,
                         nav_cb.clone(),
                     );
@@ -282,6 +283,10 @@ fn build_ui(app: &Application) {
                     }
                     if let Some(refresh_fn) = refresh_all.borrow().as_ref() {
                         refresh_fn();
+                    }
+
+                    if let Some(name) = current_child {
+                        stack_inner.set_visible_child_name(&name);
                     }
                 }
                 dlg.close();
@@ -354,7 +359,6 @@ fn build_ui(app: &Application) {
             }
 
             stack_ref.add_named(&library_view, Some("library"));
-            stack_ref.set_visible_child_name("library");
         })
     };
 
@@ -409,8 +413,6 @@ fn build_ui(app: &Application) {
         let get_cb = get_open_cb.clone();
 
         let refresh_fn: Rc<dyn Fn()> = Rc::new(move || {
-            let was_visible = stack_ref.visible_child_name().as_deref() == Some("all_books");
-
             let b_list = books_ref.borrow();
             let on_open = get_cb();
             let del = del_cb.clone();
@@ -425,10 +427,6 @@ fn build_ui(app: &Application) {
                 stack_ref.remove(&old);
             }
             stack_ref.add_named(&view, Some("all_books"));
-
-            if was_visible {
-                stack_ref.set_visible_child_name("all_books");
-            }
         });
 
         *refresh_all_books_cell.borrow_mut() = Some(refresh_fn);
@@ -442,6 +440,7 @@ fn build_ui(app: &Application) {
         let nav_cb_for_add = nav_callback.clone();
         let sidebar_container_for_add = sidebar_container.clone();
         let window_for_add = window.clone();
+        let stack_for_add = views_stack.clone();
 
         let cb = add_callback_cell.clone();
 
@@ -453,6 +452,8 @@ fn build_ui(app: &Application) {
                     book.title,
                     book.chapters.len()
                 );
+
+                let current_child = stack_for_add.visible_child_name();
 
                 let book_uuid = uuid::Uuid::new_v4().to_string();
                 let new_book_model = ebook_core::Book::new(
@@ -479,12 +480,18 @@ fn build_ui(app: &Application) {
                     sidebar_container_for_add.remove(&child);
                 }
                 let current_count = books_for_add.borrow().len();
+                let active_nav_idx = if current_child.as_deref() == Some("all_books") {
+                    0
+                } else {
+                    1
+                };
 
                 let add_fn = cb.borrow().as_ref().unwrap().clone();
                 sidebar::create_sidebar(
                     &sidebar_container_for_add,
                     &window_for_add,
                     current_count,
+                    active_nav_idx,
                     add_fn,
                     nav_cb_for_add.clone(),
                 );
@@ -494,6 +501,10 @@ fn build_ui(app: &Application) {
                 }
                 if let Some(refresh_rc) = refresh_all_for_add.borrow().as_ref() {
                     refresh_rc();
+                }
+
+                if let Some(name) = current_child {
+                    stack_for_add.set_visible_child_name(&name);
                 }
             })
         };
@@ -507,6 +518,7 @@ fn build_ui(app: &Application) {
         &sidebar_container,
         &window,
         initial_books_count,
+        1,
         on_book_added.clone(),
         nav_callback.clone(),
     );

@@ -5,9 +5,10 @@ use gtk4::{Button, Image, Label, ListBox, Orientation, PolicyType, ScrolledWindo
 use std::rc::Rc;
 
 pub fn create_sidebar(
-    sidebar_box: &gtk4::Box,
+    sidebar_box:&gtk4::Box,
     window: &ApplicationWindow,
     books_count: usize,
+    selected_nav_index: i32,
     on_book_added: Rc<dyn Fn((ParsedBook, std::path::PathBuf))>,
     on_nav: Rc<dyn Fn(&'static str)>,
 ) -> Widget {
@@ -116,7 +117,7 @@ pub fn create_sidebar(
             nav_cb(id);
         });
 
-        if let Some(row) = nav_list_for_cb.row_at_index(1) {
+        if let Some(row) = nav_list_for_cb.row_at_index(selected_nav_index) {
             nav_list_for_cb.select_row(Some(&row));
         }
     }
