@@ -1,10 +1,8 @@
 use crate::views::create_book_card;
 use adw::prelude::*;
 use ebook_parsers::ParsedBook;
-use gtk4::{Box, Grid, Label, Orientation, PolicyType, ScrolledWindow, Widget};
+use gtk4::{Box, FlowBox, Label, Orientation, PolicyType, ScrolledWindow, Widget};
 use std::rc::Rc;
-
-const GRID_COLUMNS: usize = 6;
 
 pub fn create_all_books_view<F, D, T>(
     books: &[(i64, bool, ParsedBook)],
@@ -80,15 +78,15 @@ where
             .build();
         content_box.append(&empty_lbl);
     } else {
-        let grid = Grid::builder()
-            .column_spacing(24)
+        let flow_box = FlowBox::builder()
             .row_spacing(28)
-            .column_homogeneous(false)
-            .row_homogeneous(false)
-            .halign(gtk4::Align::Start)
+            .column_spacing(24)
+            .homogeneous(false)
+            .halign(gtk4::Align::Fill)
             .valign(gtk4::Align::Start)
-            .hexpand(false)
-            .vexpand(false)
+            .selection_mode(gtk4::SelectionMode::None)
+            .min_children_per_line(2)
+            .max_children_per_line(12)
             .build();
 
         let styles = [
@@ -99,8 +97,6 @@ where
         ];
 
         for (i, (book_id, is_fav, book)) in books.iter().enumerate() {
-            let col = (i % GRID_COLUMNS) as i32;
-            let row = (i / GRID_COLUMNS) as i32;
             let style = styles[i % styles.len()];
 
             let cb_open = open_book.clone();
@@ -125,14 +121,12 @@ where
             let cell_wrapper = Box::new(Orientation::Vertical, 0);
             cell_wrapper.set_halign(gtk4::Align::Center);
             cell_wrapper.set_valign(gtk4::Align::Start);
-            cell_wrapper.set_hexpand(false);
-            cell_wrapper.set_vexpand(false);
             cell_wrapper.append(&card);
 
-            grid.attach(&cell_wrapper, col, row, 1, 1);
+            flow_box.insert(&cell_wrapper, -1);
         }
 
-        content_box.append(&grid);
+        content_box.append(&flow_box);
     }
 
     let footer = Label::builder()
