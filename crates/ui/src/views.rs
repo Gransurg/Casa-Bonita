@@ -6,6 +6,10 @@ use gtk4::{
 };
 use std::rc::Rc;
 
+const COVER_W: i32 = 58;
+const COVER_H: i32 = 82;
+const CARD_W: i32 = 84;
+
 fn create_cover_widget(
     cover_bytes: &Option<Vec<u8>>,
     title: &str,
@@ -16,6 +20,12 @@ fn create_cover_widget(
 ) -> Widget {
     let cover = Box::new(Orientation::Vertical, 0);
     cover.set_size_request(w, h);
+    cover.set_width_request(w);
+    cover.set_height_request(h);
+    cover.set_hexpand(false);
+    cover.set_vexpand(false);
+    cover.set_halign(gtk4::Align::Start);
+    cover.set_valign(gtk4::Align::Start);
     cover.add_css_class(fallback_css);
     cover.set_overflow(gtk4::Overflow::Hidden);
 
@@ -25,10 +35,16 @@ fn create_cover_widget(
         if let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib_bytes) {
             let picture = gtk4::Picture::for_paintable(&texture);
             picture.set_can_shrink(true);
-            picture.set_content_fit(gtk4::ContentFit::Cover);
+            picture.set_content_fit(gtk4::ContentFit::Contain);
             picture.set_size_request(w, h);
-            picture.set_halign(gtk4::Align::Fill);
-            picture.set_valign(gtk4::Align::Fill);
+            picture.set_hexpand(false);
+            picture.set_vexpand(false);
+            picture.set_halign(gtk4::Align::Center);
+            picture.set_valign(gtk4::Align::Center);
+            picture.set_margin_start(3);
+            picture.set_margin_end(3);
+            picture.set_margin_top(3);
+            picture.set_margin_bottom(3);
             cover.append(&picture);
             rendered_image = true;
         }
@@ -38,6 +54,8 @@ fn create_cover_widget(
         let cover_label = Label::builder()
             .label(title)
             .wrap(true)
+            .wrap_mode(gtk4::pango::WrapMode::WordChar)
+            .max_width_chars(8)
             .justify(gtk4::Justification::Center)
             .halign(gtk4::Align::Center)
             .valign(gtk4::Align::Center)
@@ -140,7 +158,7 @@ fn create_reading_banner(
     let banner_box = Box::new(Orientation::Horizontal, 24);
     banner_box.set_margin_top(4);
     banner_box.set_margin_bottom(4);
-    banner_box.set_size_request(-1, 150);
+    banner_box.set_size_request(-1, 130);
     banner_box.add_css_class("reading-banner");
     banner_box.set_valign(gtk4::Align::Center);
 
@@ -148,9 +166,9 @@ fn create_reading_banner(
         &book.cover,
         &book.title,
         "book-cover-green",
-        95,
-        135,
-        8,
+        COVER_W,
+        COVER_H,
+        4,
     );
     cover_widget.set_margin_start(20);
     cover_widget.set_margin_top(16);
@@ -267,6 +285,7 @@ fn create_shelf_section(
     section_box.append(&header_box);
 
     let books_grid = Box::new(Orientation::Horizontal, 18);
+    books_grid.set_halign(gtk4::Align::Start);
 
     if books.is_empty() {
         let empty_lbl = Label::builder()
@@ -327,13 +346,26 @@ pub(crate) fn create_book_card(
     on_delete: Option<Rc<dyn Fn()>>,
     on_toggle_favorite: Option<Rc<dyn Fn()>>,
 ) -> Widget {
-    let card_box = Box::new(Orientation::Vertical, 8);
-    card_box.set_size_request(160, -1);
+    let card_box = Box::new(Orientation::Vertical, 6);
+    card_box.set_size_request(CARD_W, -1);
+    card_box.set_width_request(CARD_W);
+    card_box.set_hexpand(false);
+    card_box.set_vexpand(false);
+    card_box.set_halign(gtk4::Align::Start);
+    card_box.set_valign(gtk4::Align::Start);
 
-    let cover_widget = create_cover_widget(cover_bytes, title, cover_css, 160, 220, 14);
+    let cover_widget = create_cover_widget(cover_bytes, title, cover_css, COVER_W, COVER_H, 4);
+    cover_widget.set_halign(gtk4::Align::Center);
 
     let overlay = gtk4::Overlay::new();
     overlay.set_child(Some(&cover_widget));
+    overlay.set_size_request(COVER_W, COVER_H);
+    overlay.set_width_request(COVER_W);
+    overlay.set_height_request(COVER_H);
+    overlay.set_hexpand(false);
+    overlay.set_vexpand(false);
+    overlay.set_halign(gtk4::Align::Center);
+    overlay.set_valign(gtk4::Align::Start);
 
     let mut hover_only_buttons: Vec<Button> = Vec::new();
 
@@ -358,8 +390,8 @@ pub(crate) fn create_book_card(
             ])
             .halign(gtk4::Align::Start)
             .valign(gtk4::Align::Start)
-            .margin_top(8)
-            .margin_start(8)
+            .margin_top(2)
+            .margin_start(2)
             .visible(true)
             .tooltip_text(tooltip)
             .build();
@@ -393,8 +425,8 @@ pub(crate) fn create_book_card(
             ])
             .halign(gtk4::Align::End)
             .valign(gtk4::Align::Start)
-            .margin_top(8)
-            .margin_end(8)
+            .margin_top(2)
+            .margin_end(2)
             .visible(false)
             .tooltip_text("Удалить книгу")
             .build();
@@ -435,21 +467,25 @@ pub(crate) fn create_book_card(
 
     let t_label = Label::builder()
         .label(title)
-        .halign(gtk4::Align::Start)
+        .halign(gtk4::Align::Center)
+        .max_width_chars(12)
         .ellipsize(gtk4::pango::EllipsizeMode::End)
         .css_classes(vec!["heading".to_string()])
         .build();
 
     let a_label = Label::builder()
         .label(author)
-        .halign(gtk4::Align::Start)
+        .halign(gtk4::Align::Center)
+        .max_width_chars(12)
         .ellipsize(gtk4::pango::EllipsizeMode::End)
         .css_classes(vec!["dim-label".to_string(), "caption".to_string()])
         .build();
 
     let p_label = Label::builder()
         .label(progress)
-        .halign(gtk4::Align::Start)
+        .halign(gtk4::Align::Center)
+        .max_width_chars(12)
+        .ellipsize(gtk4::pango::EllipsizeMode::End)
         .css_classes(vec!["caption".to_string(), "dim-label".to_string()])
         .build();
 

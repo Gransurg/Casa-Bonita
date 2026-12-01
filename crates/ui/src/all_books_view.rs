@@ -1,8 +1,10 @@
 use crate::views::create_book_card;
 use adw::prelude::*;
 use ebook_parsers::ParsedBook;
-use gtk4::{Box, Grid, Label, Orientation, PolicyType, ScrolledWindow, Widget};
+use gtk4::{Box, Label, Orientation, PolicyType, ScrolledWindow, Widget};
 use std::rc::Rc;
+
+const CARDS_PER_ROW: usize = 4;
 
 pub fn create_all_books_view<F, D, T>(
     books: &[(i64, bool, ParsedBook)],
@@ -56,12 +58,12 @@ where
 
     let header_box = Box::new(Orientation::Vertical, 6);
     let title_label = Label::builder()
-        .label(&title_text) 
+        .label(&title_text)
         .halign(gtk4::Align::Start)
         .css_classes(vec!["title-1".to_string()])
         .build();
     let subtitle_label = Label::builder()
-        .label(&subtitle_text) 
+        .label(&subtitle_text)
         .halign(gtk4::Align::Start)
         .css_classes(vec!["dim-label".to_string()])
         .build();
@@ -71,19 +73,18 @@ where
 
     if books.is_empty() {
         let empty_lbl = Label::builder()
-            .label(&empty_text) 
+            .label(&empty_text)
             .halign(gtk4::Align::Start)
             .css_classes(vec!["dim-label".to_string()])
             .margin_top(24)
             .build();
         content_box.append(&empty_lbl);
     } else {
-        let grid = Grid::builder()
-            .column_spacing(18)
-            .row_spacing(24)
-            .column_homogeneous(true)
-            .halign(gtk4::Align::Start)
-            .build();
+        let grid_box = Box::new(Orientation::Vertical, 24);
+        grid_box.set_halign(gtk4::Align::Start);
+        grid_box.set_valign(gtk4::Align::Start);
+        grid_box.set_hexpand(false);
+        grid_box.set_vexpand(false);
 
         let styles = [
             "book-cover-green",
@@ -91,35 +92,42 @@ where
             "book-cover-slate",
             "book-cover-sand",
         ];
-        let columns: usize = 5;
 
-        for (i, (book_id, is_fav, book)) in books.iter().enumerate() {
-            let style = styles[i % styles.len()];
-            let cb_open = open_book.clone();
-            let cb_del = delete_book.clone();
-            let cb_fav = toggle_favorite.clone();
-            let b_id = *book_id;
-            let fav_state = *is_fav;
-            let idx = i;
+        for (row_idx, chunk) in books.chunks(CARDS_PER_ROW).enumerate() {
+            let row_box = Box::new(Orientation::Horizontal, 18);
+            row_box.set_halign(gtk4::Align::Start);
+            row_box.set_valign(gtk4::Align::Start);
+            row_box.set_hexpand(false);
+            row_box.set_vexpand(false);
 
-            let card = create_book_card(
-                &book.title,
-                &book.author,
-                &format!("Глав: {}", book.chapters.len()),
-                &book.cover,
-                style,
-                fav_state,
-                Some(Rc::new(move || cb_open(idx))),
-                Some(Rc::new(move || cb_del(b_id))),
-                Some(Rc::new(move || cb_fav(b_id))),
-            );
+            for (col_idx, (book_id, is_fav, book)) in chunk.iter().enumerate() {
+                let global_idx = row_idx * CARDS_PER_ROW + col_idx;
+                let style = styles[global_idx % styles.len()];
+                let cb_open = open_book.clone();
+                let cb_del = delete_book.clone();
+                let cb_fav = toggle_favorite.clone();
+                let b_id = *book_id;
+                let fav_state = *is_fav;
 
-            let row = (i / columns) as i32;
-            let col = (i % columns) as i32;
-            grid.attach(&card, col, row, 1, 1);
+                let card = create_book_card(
+                    &book.title,
+                    &book.author,
+                    &format!("Глав: {}", book.chapters.len()),
+                    &book.cover,
+                    style,
+                    fav_state,
+                    Some(Rc::new(move || cb_open(global_idx))),
+                    Some(Rc::new(move || cb_del(b_id))),
+                    Some(Rc::new(move || cb_fav(b_id))),
+                );
+
+                row_box.append(&card);
+            }
+
+            grid_box.append(&row_box);
         }
 
-        content_box.append(&grid);
+        content_box.append(&grid_box);
     }
 
     let footer = Label::builder()
