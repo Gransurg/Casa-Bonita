@@ -227,3 +227,15 @@ label.chapter-title-text {
     color: #2D3F35;
     font-size: 0.95em;
 }
+
+
+.book-card {
+    min-width: 220px;
+    max-width: 220px;
+    width: 220px;
+}
+
+.book-card:hover {
+    background-color: alpha(#000000, 0.06);
+    border-radius: 12px;
+}

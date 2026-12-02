@@ -79,14 +79,16 @@ where
         content_box.append(&empty_lbl);
     } else {
         let flow_box = FlowBox::builder()
-            .row_spacing(28)
-            .column_spacing(24)
-            .homogeneous(false)
-            .halign(gtk4::Align::Fill)
+            .row_spacing(24)
+            .column_spacing(20)
+            .homogeneous(true) 
+            .halign(gtk4::Align::Start)
             .valign(gtk4::Align::Start)
+            .hexpand(true) 
+            .vexpand(true)
             .selection_mode(gtk4::SelectionMode::None)
-            .min_children_per_line(2)
-            .max_children_per_line(12)
+            .min_children_per_line(1)
+            .max_children_per_line(u32::MAX) 
             .build();
 
         let styles = [
@@ -118,12 +120,10 @@ where
                 Some(Rc::new(move || cb_fav(b_id))),
             );
 
-            let cell_wrapper = Box::new(Orientation::Vertical, 0);
-            cell_wrapper.set_halign(gtk4::Align::Center);
-            cell_wrapper.set_valign(gtk4::Align::Start);
-            cell_wrapper.append(&card);
+            card.set_halign(gtk4::Align::Start);
+            card.set_valign(gtk4::Align::Start);
 
-            flow_box.insert(&cell_wrapper, -1);
+            flow_box.insert(&card, -1);
         }
 
         content_box.append(&flow_box);

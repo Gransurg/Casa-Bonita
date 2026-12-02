@@ -6,77 +6,71 @@ use gtk4::{
 };
 use std::rc::Rc;
 
-const CARD_W: i32 = 240;
-const CARD_H: i32 = 340;
-const COVER_W: i32 = (CARD_W * 3) / 4;
-const COVER_H: i32 = (CARD_H * 3) / 4;
+const CARD_W: i32 = 220;
+const CARD_H: i32 = 310;
+
+fn create_cover_widget_sized(
+    cover_bytes: &Option<Vec<u8>>,
+    title: &str,
+    fallback_css: &str,
+    width: i32,
+    height: i32,
+) -> Widget {
+    let frame = Box::new(Orientation::Vertical, 0);
+    frame.set_size_request(width, height);
+    frame.set_width_request(width);
+    frame.set_height_request(height);
+    frame.set_hexpand(false);
+    frame.set_vexpand(false);
+    frame.set_halign(gtk4::Align::Center);
+    frame.set_valign(gtk4::Align::Center);
+    frame.set_overflow(gtk4::Overflow::Hidden);
+
+    if let Some(bytes) = cover_bytes {
+        let glib_bytes = gtk4::glib::Bytes::from(bytes);
+        if let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib_bytes) {
+            let pic = gtk4::Picture::builder()
+                .paintable(&texture)
+                .can_shrink(true)
+                .content_fit(gtk4::ContentFit::Contain)
+                .build();
+            
+            let pic_container = gtk4::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk4::PolicyType::Never)
+                .vscrollbar_policy(gtk4::PolicyType::Never)
+                .width_request(width)
+                .height_request(height)
+                .child(&pic)
+                .build();
+            
+            frame.append(&pic_container);
+            return frame.upcast();
+        }
+    }
+
+    frame.add_css_class(fallback_css);
+    let cover_label = Label::builder()
+        .label(title)
+        .wrap(true)
+        .wrap_mode(gtk4::pango::WrapMode::WordChar)
+        .max_width_chars(12)
+        .justify(gtk4::Justification::Center)
+        .halign(gtk4::Align::Center)
+        .valign(gtk4::Align::Center)
+        .vexpand(true)
+        .margin_start(8)
+        .margin_end(8)
+        .build();
+    frame.append(&cover_label);
+    frame.upcast()
+}
 
 fn create_cover_widget(
     cover_bytes: &Option<Vec<u8>>,
     title: &str,
     fallback_css: &str,
 ) -> Widget {
-    let mut rendered_image = false;
-    
-    // if let Some(bytes) = cover_bytes {
-    //     let glib_bytes = gtk4::glib::Bytes::from(bytes);
-    //     if let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib_bytes) {
-    //         let img = gtk4::Image::from_paintable(Some(&texture));
-    //         img.set_size_request(CARD_W, CARD_H);
-    //         img.set_pixel_size(CARD_W);
-    //         img.set_hexpand(false);
-    //         img.set_vexpand(false);
-    //         img.set_halign(gtk4::Align::Center);
-    //         img.set_valign(gtk4::Align::Center);
-    //         rendered_image = true;
-    //         return img.upcast();
-    //     }
-    // }
-    if let Some(bytes) = cover_bytes {
-        let glib_bytes = gtk4::glib::Bytes::from(bytes);
-        if let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib_bytes) {
-            let pic = gtk4::Picture::builder()
-                .paintable(&texture)
-                .width_request(COVER_W)
-                .height_request(COVER_H)
-                .hexpand(false)
-                .vexpand(false)
-                .halign(gtk4::Align::Center)
-                .valign(gtk4::Align::Center)
-                .can_shrink(true)
-                .content_fit(gtk4::ContentFit::Contain)
-                .build();
-            return pic.upcast();
-        }
-    }
-
-    if !rendered_image {
-        let cover = Box::new(Orientation::Vertical, 0);
-        cover.set_size_request(CARD_W, CARD_H);
-        cover.set_hexpand(false);
-        cover.set_vexpand(false);
-        cover.set_halign(gtk4::Align::Center);
-        cover.set_valign(gtk4::Align::Center);
-        cover.add_css_class(fallback_css);
-        cover.set_overflow(gtk4::Overflow::Hidden);
-
-        let cover_label = Label::builder()
-            .label(title)
-            .wrap(true)
-            .wrap_mode(gtk4::pango::WrapMode::WordChar)
-            .max_width_chars(12)
-            .justify(gtk4::Justification::Center)
-            .halign(gtk4::Align::Center)
-            .valign(gtk4::Align::Center)
-            .vexpand(true)
-            .margin_start(8)
-            .margin_end(8)
-            .build();
-        cover.append(&cover_label);
-        return cover.upcast();
-    }
-
-    Box::new(Orientation::Vertical, 0).upcast()
+    create_cover_widget_sized(cover_bytes, title, fallback_css, CARD_W, CARD_H)
 }
 
 pub fn create_library_view<F, D, T>(
@@ -172,12 +166,13 @@ fn create_reading_banner(
     banner_box.add_css_class("reading-banner");
     banner_box.set_valign(gtk4::Align::Center);
 
-    let cover_widget = create_cover_widget(
+    let cover_widget = create_cover_widget_sized(
         &book.cover,
         &book.title,
         "book-cover-green",
+        90,
+        126,
     );
-    cover_widget.set_size_request(90, 126);
     cover_widget.set_margin_start(20);
     cover_widget.set_margin_top(16);
     cover_widget.set_margin_bottom(16);
@@ -355,6 +350,7 @@ pub(crate) fn create_book_card(
     on_toggle_favorite: Option<Rc<dyn Fn()>>,
 ) -> Widget {
     let card_box = Box::new(Orientation::Vertical, 6);
+    card_box.add_css_class("book-card");
     card_box.set_size_request(CARD_W, -1);
     card_box.set_width_request(CARD_W);
     card_box.set_hexpand(false);
@@ -411,7 +407,6 @@ pub(crate) fn create_book_card(
             gesture.set_state(gtk4::EventSequenceState::Claimed);
         });
         fav_btn.add_controller(fav_gesture);
-
         fav_btn.connect_clicked(move |_| {});
 
         overlay.add_overlay(&fav_btn);
@@ -428,12 +423,12 @@ pub(crate) fn create_book_card(
             .css_classes(vec![
                 "circular".to_string(),
                 "flat".to_string(),
-                "osd".to_string(),
+                "book-action-btn".to_string(),
             ])
             .halign(gtk4::Align::End)
             .valign(gtk4::Align::Start)
-            .margin_top(6)
-            .margin_end(6)
+            .margin_top(8)
+            .margin_end(8)
             .visible(false)
             .tooltip_text("Удалить книгу")
             .build();
@@ -446,7 +441,6 @@ pub(crate) fn create_book_card(
             gesture.set_state(gtk4::EventSequenceState::Claimed);
         });
         delete_btn.add_controller(delete_gesture);
-
         delete_btn.connect_clicked(move |_| {});
 
         overlay.add_overlay(&delete_btn);
@@ -475,6 +469,7 @@ pub(crate) fn create_book_card(
     let t_label = Label::builder()
         .label(title)
         .halign(gtk4::Align::Center)
+        .width_request(CARD_W)
         .max_width_chars(14)
         .ellipsize(gtk4::pango::EllipsizeMode::End)
         .css_classes(vec!["heading".to_string()])
@@ -483,6 +478,7 @@ pub(crate) fn create_book_card(
     let a_label = Label::builder()
         .label(author)
         .halign(gtk4::Align::Center)
+        .width_request(CARD_W)
         .max_width_chars(14)
         .ellipsize(gtk4::pango::EllipsizeMode::End)
         .css_classes(vec!["dim-label".to_string(), "caption".to_string()])
@@ -491,6 +487,7 @@ pub(crate) fn create_book_card(
     let p_label = Label::builder()
         .label(progress)
         .halign(gtk4::Align::Center)
+        .width_request(CARD_W)
         .max_width_chars(14)
         .ellipsize(gtk4::pango::EllipsizeMode::End)
         .css_classes(vec!["caption".to_string(), "dim-label".to_string()])
