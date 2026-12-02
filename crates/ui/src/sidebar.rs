@@ -15,7 +15,7 @@ pub fn create_sidebar(
     on_book_added: Rc<dyn Fn((ParsedBook, std::path::PathBuf))>,
     on_nav: Rc<dyn Fn(&'static str)>,
 ) -> Widget {
-    sidebar_box.set_size_request(180, -1);
+    sidebar_box.set_size_request(80, -1);
     sidebar_box.add_css_class("sidebar");
 
     let top_bar = gtk4::Box::new(Orientation::Horizontal, 8);

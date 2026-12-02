@@ -8,6 +8,8 @@ use std::rc::Rc;
 
 const CARD_W: i32 = 240;
 const CARD_H: i32 = 340;
+const COVER_W: i32 = (CARD_W * 3) / 4;
+const COVER_H: i32 = (CARD_H * 3) / 4;
 
 fn create_cover_widget(
     cover_bytes: &Option<Vec<u8>>,
@@ -16,18 +18,35 @@ fn create_cover_widget(
 ) -> Widget {
     let mut rendered_image = false;
     
+    // if let Some(bytes) = cover_bytes {
+    //     let glib_bytes = gtk4::glib::Bytes::from(bytes);
+    //     if let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib_bytes) {
+    //         let img = gtk4::Image::from_paintable(Some(&texture));
+    //         img.set_size_request(CARD_W, CARD_H);
+    //         img.set_pixel_size(CARD_W);
+    //         img.set_hexpand(false);
+    //         img.set_vexpand(false);
+    //         img.set_halign(gtk4::Align::Center);
+    //         img.set_valign(gtk4::Align::Center);
+    //         rendered_image = true;
+    //         return img.upcast();
+    //     }
+    // }
     if let Some(bytes) = cover_bytes {
         let glib_bytes = gtk4::glib::Bytes::from(bytes);
         if let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib_bytes) {
-            let img = gtk4::Image::from_paintable(Some(&texture));
-            img.set_size_request(CARD_W, CARD_H);
-            img.set_pixel_size(CARD_W);
-            img.set_hexpand(false);
-            img.set_vexpand(false);
-            img.set_halign(gtk4::Align::Center);
-            img.set_valign(gtk4::Align::Center);
-            rendered_image = true;
-            return img.upcast();
+            let pic = gtk4::Picture::builder()
+                .paintable(&texture)
+                .width_request(COVER_W)
+                .height_request(COVER_H)
+                .hexpand(false)
+                .vexpand(false)
+                .halign(gtk4::Align::Center)
+                .valign(gtk4::Align::Center)
+                .can_shrink(true)
+                .content_fit(gtk4::ContentFit::Contain)
+                .build();
+            return pic.upcast();
         }
     }
 
@@ -374,12 +393,12 @@ pub(crate) fn create_book_card(
             .css_classes(vec![
                 "circular".to_string(),
                 "flat".to_string(),
-                "osd".to_string(),
+                "book-action-btn".to_string(),
             ])
             .halign(gtk4::Align::Start)
             .valign(gtk4::Align::Start)
-            .margin_top(6)
-            .margin_start(6)
+            .margin_top(8)
+            .margin_start(8)
             .visible(true)
             .tooltip_text(tooltip)
             .build();

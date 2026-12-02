@@ -1,10 +1,10 @@
 mod all_books_view;
 mod auth_view;
+mod pagination;
 pub mod reader_zone;
 mod register_view;
 mod sidebar;
 mod views;
-mod pagination;
 
 use adw::prelude::*;
 use adw::{Application, ApplicationWindow, HeaderBar};
@@ -186,9 +186,11 @@ fn build_ui(app: &Application) {
         Rc::new(RefCell::new(load_books_from_db()));
 
     let active_filter_mode: Rc<RefCell<&'static str>> = Rc::new(RefCell::new("all"));
+    let selected_sidebar_idx: Rc<RefCell<i32>> = Rc::new(RefCell::new(1));
 
     let refresh_library: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
     let refresh_all_books_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
+    let update_sidebar_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
 
     let add_callback_cell: Rc<
         RefCell<Option<Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))>>>,
@@ -205,22 +207,38 @@ fn build_ui(app: &Application) {
         let refresh_all = refresh_all_books_cell.clone();
         let refresh_library_for_nav = refresh_library.clone();
         let filter_mode = active_filter_mode.clone();
-        Rc::new(move |nav_id: &'static str| match nav_id {
-            "home" => {
-                *filter_mode.borrow_mut() = "all";
-                if let Some(refresh) = refresh_library_for_nav.borrow().as_ref() {
-                    refresh();
+        let selected_idx = selected_sidebar_idx.clone();
+        let update_sb_cell = update_sidebar_cell.clone();
+
+        Rc::new(move |nav_id: &'static str| {
+            match nav_id {
+                "home" | "recent" => {
+                    *selected_idx.borrow_mut() = if nav_id == "recent" { 1 } else { 0 };
+                    if let Some(refresh) = refresh_library_for_nav.borrow().as_ref() {
+                        refresh();
+                    }
+                    stack.set_visible_child_name("library");
                 }
-                stack.set_visible_child_name("library");
-            }
-            "all" | "favorite" | "read" | "recent" => {
-                *filter_mode.borrow_mut() = nav_id;
-                if let Some(refresh) = refresh_all.borrow().as_ref() {
-                    refresh();
+                "all" | "favorite" | "read" => {
+                    let idx = match nav_id {
+                        "all" => 0,
+                        "favorite" => 2,
+                        "read" => 3,
+                        _ => 0,
+                    };
+                    *selected_idx.borrow_mut() = idx;
+                    *filter_mode.borrow_mut() = nav_id;
+                    if let Some(refresh) = refresh_all.borrow().as_ref() {
+                        refresh();
+                    }
+                    stack.set_visible_child_name("all_books");
                 }
-                stack.set_visible_child_name("all_books");
+                _ => return,
             }
-            _ => {}
+
+            if let Some(update_sb) = update_sb_cell.borrow().as_ref() {
+                update_sb();
+            }
         })
     };
 
@@ -231,8 +249,7 @@ fn build_ui(app: &Application) {
         let db_conn_ref = db_conn.clone();
         let add_cb_cell = add_callback_cell.clone();
         let nav_cb = nav_callback.clone();
-        let stack_ref = views_stack.clone();
-        let filter_mode_ref = active_filter_mode.clone();
+        let selected_idx_ref = selected_sidebar_idx.clone();
 
         Rc::new(move || {
             while let Some(child) = sidebar_box.first_child() {
@@ -263,17 +280,7 @@ fn build_ui(app: &Application) {
                 (recent, read)
             };
 
-            let current_child = stack_ref.visible_child_name();
-            let mode = *filter_mode_ref.borrow();
-            let active_nav_idx = match current_child.as_deref() {
-                Some("all_books") => match mode {
-                    "recent" => 1,
-                    "favorite" => 2,
-                    "read" => 3,
-                    _ => 0,
-                },
-                _ => 0,
-            };
+            let active_nav_idx = *selected_idx_ref.borrow();
 
             if let Some(add_fn) = add_cb_cell.borrow().as_ref().cloned() {
                 sidebar::create_sidebar(
@@ -290,6 +297,8 @@ fn build_ui(app: &Application) {
             }
         })
     };
+
+    *update_sidebar_cell.borrow_mut() = Some(update_sidebar.clone());
 
     let toggle_favorite_handler: Rc<RefCell<Option<Rc<dyn Fn(i64)>>>> = Rc::new(RefCell::new(None));
     {
@@ -540,7 +549,7 @@ fn build_ui(app: &Application) {
 
     refresh_library_fn(get_open_cb());
 
-    {
+{
         let stack_ref = views_stack.clone();
         let books_ref = books.clone();
         let db_conn_for_refresh = db_conn.clone();
@@ -553,40 +562,57 @@ fn build_ui(app: &Application) {
             let b_list = books_ref.borrow();
             let mode = *filter_mode.borrow();
 
-            let recent_book_ids: Vec<i64> = match mode {
-                "recent" => {
-                    let conn = db_conn_for_refresh.borrow();
-                    let mut stmt = conn
-                        .prepare("SELECT book_id FROM reading_progress ORDER BY last_read_at DESC")
-                        .ok();
-                    if let Some(mut s) = stmt {
-                        s.query_map([], |row| row.get::<_, i64>(0))
-                            .map(|iter| iter.filter_map(Result::ok).collect())
-                            .unwrap_or_default()
-                    } else {
-                        Vec::new()
-                    }
+            let mut orig_indices: Vec<usize> = Vec::new();
+            let mut filtered_books: Vec<(i64, bool, ebook_parsers::ParsedBook)> = Vec::new();
+
+            match mode {
+                "favorite" => {
+                    let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
+                        b_list
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, (_, is_fav, _))| *is_fav)
+                            .map(|(orig_idx, item)| (orig_idx, item.clone()))
+                            .collect();
+
+                    orig_indices = filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
+                    filtered_books = filtered_with_indices
+                        .into_iter()
+                        .map(|(_, item)| item)
+                        .collect();
                 }
-                _ => Vec::new(),
-            };
+                "read" => {
+                    let read_book_ids: Vec<i64> = {
+                        let conn = db_conn_for_refresh.borrow();
+                        let prep = conn.prepare("SELECT book_id FROM reading_progress WHERE percentage >= 99.9");
+                        match prep {
+                            Ok(mut stmt) => match stmt.query_map([], |row| row.get::<_, i64>(0)) {
+                                Ok(rows) => rows.filter_map(Result::ok).collect(),
+                                Err(_) => Vec::new(),
+                            },
+                            Err(_) => Vec::new(),
+                        }
+                    };
 
-            let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> = b_list
-                .iter()
-                .enumerate()
-                .filter(|(_, (book_id, is_fav, _))| match mode {
-                    "favorite" => *is_fav,
-                    "recent" => recent_book_ids.contains(book_id),
-                    _ => true,
-                })
-                .map(|(orig_idx, item)| (orig_idx, item.clone()))
-                .collect();
+                    let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
+                        b_list
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, (book_id, _, _))| read_book_ids.contains(book_id))
+                            .map(|(orig_idx, item)| (orig_idx, item.clone()))
+                            .collect();
 
-            let orig_indices: Vec<usize> =
-                filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
-            let filtered_books: Vec<(i64, bool, ebook_parsers::ParsedBook)> = filtered_with_indices
-                .into_iter()
-                .map(|(_, item)| item)
-                .collect();
+                    orig_indices = filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
+                    filtered_books = filtered_with_indices
+                        .into_iter()
+                        .map(|(_, item)| item)
+                        .collect();
+                }
+                _ => {
+                    orig_indices = (0..b_list.len()).collect();
+                    filtered_books = b_list.clone();
+                }
+            }
 
             let on_open = get_cb();
             let del = del_cb.clone();
@@ -678,6 +704,7 @@ fn build_ui(app: &Application) {
         inner_cb
     };
 
+    let _ = on_book_added;
     update_sidebar();
 
     let stack_for_reg = views_stack.clone();
