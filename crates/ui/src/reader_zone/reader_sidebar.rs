@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 pub const SIDEBAR_TRANSITION_MS: u64 = 220;
-const READER_SIDEBAR_WIDTH: i32 = 195;
+const READER_SIDEBAR_WIDTH: i32 = 210;
 
 struct TocRow {
     row_box: Box,
@@ -25,6 +25,9 @@ impl ReaderSidebar {
     pub fn new(book: &ParsedBook, on_chapter_selected: Rc<dyn Fn(usize)>) -> Self {
         let sidebar = Box::new(Orientation::Vertical, 0);
         sidebar.set_size_request(READER_SIDEBAR_WIDTH, -1);
+        sidebar.set_width_request(READER_SIDEBAR_WIDTH);
+        sidebar.set_hexpand(false);
+        sidebar.set_halign(gtk4::Align::Start);
         sidebar.add_css_class("sidebar");
 
         let tabs_bar = Box::new(Orientation::Horizontal, 0);
@@ -95,7 +98,11 @@ impl ReaderSidebar {
             .transition_duration(SIDEBAR_TRANSITION_MS as u32)
             .child(&sidebar)
             .reveal_child(true)
+            .hexpand(false)
+            .halign(gtk4::Align::Start)
             .build();
+        revealer.set_size_request(READER_SIDEBAR_WIDTH, -1);
+        revealer.set_width_request(READER_SIDEBAR_WIDTH);
 
         let widget = revealer.clone().upcast();
 

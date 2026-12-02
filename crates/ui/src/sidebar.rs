@@ -4,6 +4,8 @@ use ebook_parsers::{BookParser, EpubParser, Fb2Parser, ParsedBook, TxtParser};
 use gtk4::{Button, Image, Label, ListBox, Orientation, PolicyType, ScrolledWindow, Widget};
 use std::rc::Rc;
 
+const MAIN_SIDEBAR_WIDTH: i32 = 210;
+
 pub fn create_sidebar(
     sidebar_box: &gtk4::Box,
     window: &ApplicationWindow,
@@ -15,7 +17,10 @@ pub fn create_sidebar(
     on_book_added: Rc<dyn Fn((ParsedBook, std::path::PathBuf))>,
     on_nav: Rc<dyn Fn(&'static str)>,
 ) -> Widget {
-    sidebar_box.set_size_request(80, -1);
+    sidebar_box.set_size_request(MAIN_SIDEBAR_WIDTH, -1);
+    sidebar_box.set_width_request(MAIN_SIDEBAR_WIDTH);
+    sidebar_box.set_hexpand(false);
+    sidebar_box.set_halign(gtk4::Align::Start);
     sidebar_box.add_css_class("sidebar");
 
     let top_bar = gtk4::Box::new(Orientation::Horizontal, 8);
@@ -73,12 +78,26 @@ pub fn create_sidebar(
     nav_list.set_css_classes(&["navigation-sidebar"]);
     nav_list.set_selection_mode(gtk4::SelectionMode::Single);
 
+    let icon_bytes = include_bytes!("../../../assets/icons/book_open.png");
+    let glib_bytes = gtk4::glib::Bytes::from(icon_bytes);
+    let icon_widget: Widget = if let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib_bytes) {
+        let img = Image::from_paintable(Some(&texture));
+        img.set_pixel_size(16);
+        img.set_halign(gtk4::Align::Center);
+        img.set_valign(gtk4::Align::Center);
+        img.upcast()
+    } else {
+        let fallback = Image::from_icon_name("view-paged-symbolic");
+        fallback.set_pixel_size(16);
+        fallback.upcast()
+    };
+
     let row_all = adw::ActionRow::builder()
         .title("Все книги")
         .subtitle(&books_count.to_string())
         .activatable(true)
         .build();
-    row_all.add_prefix(&Image::from_icon_name("book-open-symbolic"));
+    row_all.add_prefix(&icon_widget);
 
     let row_recent = adw::ActionRow::builder()
         .title("Недавно открытые")
