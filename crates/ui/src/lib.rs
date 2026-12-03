@@ -784,10 +784,10 @@ fn create_header_bar(
         .icon_name("system-search-symbolic")
         .tooltip_text("Поиск")
         .build();
-    let filter_btn = Button::builder()
-        .icon_name("view-filter-symbolic")
-        .tooltip_text("Фильтры")
-        .build();
+    // let filter_btn = Button::builder()
+    //     .icon_name("view-filter-symbolic")
+    //     .tooltip_text("Фильтры")
+    //     .build();
     let bookmarks_btn = Button::builder()
         .icon_name("user-bookmarks-symbolic")
         .tooltip_text("Закладки")
@@ -799,7 +799,7 @@ fn create_header_bar(
 
     header_bar.pack_end(&settings_btn);
     header_bar.pack_end(&bookmarks_btn);
-    header_bar.pack_end(&filter_btn);
+    // header_bar.pack_end(&filter_btn);
     header_bar.pack_end(&search_btn);
 
     header_bar
