@@ -56,7 +56,7 @@ fn apply_global_appearance(
     window.add_css_class(settings.theme.app_css_class());
 
     let css = format!(
-        "window {{ font-family: \"{}\"; }}\n\
+        "* {{ font-family: \"{}\"; }}\n\
          window, .body, label {{ font-size: {}px; }}",
         settings.font_family.replace('"', ""),
         settings.font_size_px
@@ -108,6 +108,9 @@ fn build_ui(app: &Application) {
     let views_stack = Stack::new();
     views_stack.set_vexpand(true);
 
+    let refresh_reader_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> =
+        Rc::new(RefCell::new(None));
+
     let header_bar = create_header_bar(
         &window,
         &dynamic_css_provider,
@@ -115,6 +118,7 @@ fn build_ui(app: &Application) {
         sidebar_container.upcast_ref::<Widget>(),
         &views_stack,
         &sidebar_container,
+        refresh_reader_cell.clone(),   
     );
     main_area.append(&header_bar);
 
@@ -555,6 +559,7 @@ fn build_ui(app: &Application) {
         let ref_cell_for_reader = refresh_library.clone();
         let db_conn_for_open = db_conn.clone();
         let update_sb_reader = update_sidebar.clone();
+        let refresh_reader_for_open = refresh_reader_cell.clone();
 
         *open_book_handler.borrow_mut() = Some(Rc::new(move |book_index: usize| {
             let b_list = books_for_reader.borrow();
@@ -564,7 +569,10 @@ fn build_ui(app: &Application) {
                 let db_conn_reader = db_conn_for_open.clone();
                 let update_sb_inner = update_sb_reader.clone();
 
-                let reader = reader_zone::create_reader_view(
+                let cell_for_set = refresh_reader_for_open.clone();
+                let cell_for_back = refresh_reader_for_open.clone();
+
+                let (reader, refresh_cb) = reader_zone::create_reader_view(
                     book,
                     *book_id,
                     db_conn_reader,
@@ -575,8 +583,11 @@ fn build_ui(app: &Application) {
                         if let Some(refresh_rc) = ref_cell_inner.borrow().as_ref() {
                             refresh_rc();
                         }
+                        *cell_for_back.borrow_mut() = None;
                     },
                 );
+
+                *cell_for_set.borrow_mut() = Some(refresh_cb);
 
                 if let Some(old_reader) = stack_for_reader.child_by_name("reader") {
                     stack_for_reader.remove(&old_reader);
@@ -797,6 +808,7 @@ fn create_header_bar(
     sidebar: &Widget,
     views_stack: &Stack,
     sidebar_container: &gtk4::Box,
+    refresh_reader_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
 ) -> HeaderBar {
     let header_bar = HeaderBar::new();
 
@@ -844,20 +856,32 @@ fn create_header_bar(
     let win_for_settings = window.clone();
     let provider_for_settings = dynamic_provider.clone();
     let state_for_settings = appearance_state;
+    let refresh_reader_for_settings = refresh_reader_cell.clone();
 
-    let appearance_popover = setting::create_appearance_popover(
+    let appearance_window = setting::create_appearance_popover(
         &settings_btn_widget,
         initial_appearance,
         move |updated| {
             *state_for_settings.borrow_mut() = updated.clone();
             setting::save_appearance_settings(&updated);
             apply_global_appearance(&win_for_settings, &provider_for_settings, &updated);
+
+            if let Some(cb) = refresh_reader_for_settings.borrow().as_ref() {
+                cb();
+            }
         },
     );
 
-    let popover_for_click = appearance_popover.clone();
+    appearance_window.set_transient_for(Some(window));
+
+    let window_for_toggle = appearance_window.clone();
     settings_btn.connect_clicked(move |_| {
-        popover_for_click.popup();
+        if window_for_toggle.is_visible() {
+            window_for_toggle.set_visible(false);
+        } else {
+            window_for_toggle.set_visible(true);
+            window_for_toggle.present();
+        }
     });
 
     header_bar.pack_end(&settings_btn);

@@ -9,6 +9,7 @@ pub struct ReaderLayout {
     pub paragraphs_box: Box,
     pub text_box: Box,
     pub text_scroll: ScrolledWindow,
+    pub clamp: adw::Clamp,
 }
 
 impl ReaderLayout {
@@ -77,8 +78,7 @@ impl ReaderLayout {
         text_box.set_margin_end(24);
         text_box.set_margin_top(16);
         text_box.set_margin_bottom(24);
-        text_box.set_halign(gtk4::Align::Center);
-        text_box.set_size_request(640, -1);
+        text_box.set_halign(gtk4::Align::Fill);
 
         let chapter_heading = Label::builder()
             .halign(gtk4::Align::Start)
@@ -90,7 +90,14 @@ impl ReaderLayout {
 
         text_box.append(&chapter_heading);
         text_box.append(&paragraphs_box);
-        text_scroll.set_child(Some(&text_box));
+
+        let clamp = adw::Clamp::builder()
+            .maximum_size(640)
+            .tightening_threshold(400)
+            .child(&text_box)
+            .build();
+
+        text_scroll.set_child(Some(&clamp));
         text_container.append(&text_scroll);
 
         root.append(&text_container);
@@ -103,10 +110,11 @@ impl ReaderLayout {
             paragraphs_box,
             text_box,
             text_scroll,
+            clamp,
         }
     }
 
     pub fn set_line_width(&self, mode: crate::setting::LineWidthMode) {
-        self.text_box.set_size_request(mode.width_px(), -1);
+        self.clamp.set_maximum_size(mode.width_px());
     }
 }

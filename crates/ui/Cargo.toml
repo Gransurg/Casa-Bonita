@@ -14,4 +14,5 @@ adw = { version = "0.7", package = "libadwaita", features = ["v1_5"] }
 uuid = { version = "1.0", features = ["v4"] }
 chrono = { version = "0.4" }
 rusqlite = { version = "0.32", features = ["bundled", "chrono", "uuid"] }
+gtk4-layer-shell = "0.5"
 

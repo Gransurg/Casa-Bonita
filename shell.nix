@@ -11,6 +11,7 @@ pkgs.mkShell {
     pango
     cairo
     harfbuzz
+    gtk4-layer-shell
   ];
 
   nativeBuildInputs = with pkgs; [

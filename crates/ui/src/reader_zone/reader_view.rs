@@ -17,7 +17,7 @@ pub fn create_reader_view<F>(
     db_conn: Rc<RefCell<rusqlite::Connection>>,
     appearance: Rc<RefCell<AppearanceSettings>>,
     on_back_to_shelf: F,
-) -> Widget
+) -> (Widget, Rc<dyn Fn()>)
 where
     F: Fn() + 'static + Clone,
 {
@@ -201,5 +201,15 @@ where
     render_current_page();
 
     layout.root.prepend(&sidebar_widget);
-    layout.root.upcast()
+
+    let refresh_cb: Rc<dyn Fn()> = {
+        let clamp_ref = layout.clamp.clone();
+        let state_ref = state.clone();
+        Rc::new(move || {
+            let width = state_ref.appearance.borrow().line_width.width_px();
+            clamp_ref.set_maximum_size(width);
+        })
+    };
+
+    (layout.root.upcast(), refresh_cb)
 }

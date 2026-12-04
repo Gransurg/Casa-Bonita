@@ -1,7 +1,8 @@
 use adw::prelude::*;
 use gtk4::{
-    Box, Button, DropDown, Label, Orientation, Popover, Separator, StringList, Widget,
+    gdk, Box, Button, DropDown, Label, Orientation, Separator, StringList, Widget,
 };
+use gtk4_layer_shell::{Edge, Layer, LayerShell};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -111,7 +112,7 @@ pub const AVAILABLE_FONTS: &[&str] = &[
     "Georgia",
     "Merriweather",
     "Liberation Serif",
-    "Sans"
+    "Sans",
 ];
 
 pub const MIN_FONT_SIZE_PX: i32 = 12;
@@ -121,16 +122,22 @@ pub fn create_appearance_popover<F>(
     parent: &Widget,
     initial: AppearanceSettings,
     on_change: F,
-) -> Popover
+) -> gtk4::Window
 where
     F: Fn(AppearanceSettings) + 'static,
 {
-    let popover = Popover::builder()
-        .has_arrow(false)
-        .autohide(true)
-        .css_classes(vec!["appearance-popover".to_string()])
+    let window = gtk4::Window::builder()
+        .decorated(false)
+        .resizable(false)
+        .default_width(340)
         .build();
-    popover.set_parent(parent);
+
+    window.init_layer_shell();
+    window.set_layer(Layer::Overlay);
+    window.set_anchor(Edge::Top, true);
+    window.set_anchor(Edge::Right, true);
+    window.set_margin(Edge::Top, 56);
+    window.set_margin(Edge::Right, 16);
 
     let state = Rc::new(RefCell::new(initial));
     let on_change = Rc::new(on_change);
@@ -160,9 +167,9 @@ where
         ])
         .build();
 
-    let popover_for_close = popover.clone();
+    let window_for_close = window.clone();
     close_btn.connect_clicked(move |_| {
-        popover_for_close.popdown();
+        window_for_close.set_visible(false);
     });
 
     header.append(&title);
@@ -434,6 +441,35 @@ where
         });
     }
 
-    popover.set_child(Some(&root));
-    popover
+    window.set_child(Some(&root));
+
+    let key_controller = gtk4::EventControllerKey::new();
+    {
+        let win = window.clone();
+        key_controller.connect_key_pressed(move |_, key, _, _| {
+            if key == gdk::Key::Escape {
+                win.set_visible(false);
+                return gtk4::glib::Propagation::Stop;
+            }
+            gtk4::glib::Propagation::Proceed
+        });
+    }
+    window.add_controller(key_controller);
+
+    let focus_controller = gtk4::EventControllerFocus::new();
+    {
+        let win = window.clone();
+        focus_controller.connect_leave(move |_| {
+            win.set_visible(false);
+        });
+    }
+    window.add_controller(focus_controller);
+
+    if let Some(root_widget) = parent.root() {
+        if let Some(parent_window) = root_widget.downcast_ref::<gtk4::Window>() {
+            let _ = parent_window;
+        }
+    }
+
+    window
 }
