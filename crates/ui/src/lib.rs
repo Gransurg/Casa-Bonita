@@ -3,6 +3,7 @@ mod auth_view;
 mod pagination;
 pub mod reader_zone;
 mod register_view;
+pub mod search;
 pub mod setting;
 mod sidebar;
 mod views;
@@ -12,7 +13,7 @@ use adw::{Application, ApplicationWindow, HeaderBar};
 use auth_view::create_auth_view;
 use ebook_parsers::BookParser;
 use gtk4::gdk::Display;
-use gtk4::{Button, CssProvider, Image, Orientation, Stack, Widget};
+use gtk4::{Button, CssProvider, Image, Orientation, Popover, SearchEntry, Stack, Widget};
 use register_view::create_register_view;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -110,6 +111,9 @@ fn build_ui(app: &Application) {
 
     let refresh_reader_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> =
         Rc::new(RefCell::new(None));
+    let search_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
+    let refresh_search_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> =
+        Rc::new(RefCell::new(None));
 
     let header_bar = create_header_bar(
         &window,
@@ -118,7 +122,9 @@ fn build_ui(app: &Application) {
         sidebar_container.upcast_ref::<Widget>(),
         &views_stack,
         &sidebar_container,
-        refresh_reader_cell.clone(),   
+        refresh_reader_cell.clone(),
+        search_query.clone(),
+        refresh_search_cell.clone(),
     );
     main_area.append(&header_bar);
 
@@ -346,6 +352,7 @@ fn build_ui(app: &Application) {
         let books_fav = books.clone();
         let refresh_lib_fav = refresh_library.clone();
         let refresh_all_fav = refresh_all_books_cell.clone();
+        let refresh_search_fav = refresh_search_cell.clone();
         let stack_fav = views_stack.clone();
         let update_sb_fav = update_sidebar.clone();
 
@@ -385,6 +392,9 @@ fn build_ui(app: &Application) {
             if let Some(refresh_fn) = refresh_all_fav.borrow().as_ref() {
                 refresh_fn();
             }
+            if let Some(refresh_fn) = refresh_search_fav.borrow().as_ref() {
+                refresh_fn();
+            }
             update_sb_fav();
 
             if let Some(name) = current_child {
@@ -411,6 +421,7 @@ fn build_ui(app: &Application) {
         let books_ref = books_for_del.clone();
         let refresh_library_for_del = refresh_library_for_del.clone();
         let refresh_all_books_for_del = refresh_all_books_cell.clone();
+        let refresh_search_for_del = refresh_search_cell.clone();
         let stack_del = stack_for_del.clone();
         let update_sb_del = update_sidebar.clone();
 
@@ -420,6 +431,7 @@ fn build_ui(app: &Application) {
             let books_ref = books_ref.clone();
             let refresh_cell = refresh_library_for_del.clone();
             let refresh_all = refresh_all_books_for_del.clone();
+            let refresh_search = refresh_search_for_del.clone();
             let stack_inner = stack_del.clone();
             let update_sb_inner = update_sb_del.clone();
 
@@ -456,6 +468,9 @@ fn build_ui(app: &Application) {
                         refresh_fn();
                     }
                     if let Some(refresh_fn) = refresh_all.borrow().as_ref() {
+                        refresh_fn();
+                    }
+                    if let Some(refresh_fn) = refresh_search.borrow().as_ref() {
                         refresh_fn();
                     }
 
@@ -615,57 +630,57 @@ fn build_ui(app: &Application) {
             let b_list = books_ref.borrow();
             let mode = *filter_mode.borrow();
 
-        let (orig_indices, filtered_books): (
-            Vec<usize>,
-            Vec<(i64, bool, ebook_parsers::ParsedBook)>,
-        ) = match mode {
-            "favorite" => {
-                let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
-                    b_list
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, (_, is_fav, _))| *is_fav)
-                        .map(|(orig_idx, item)| (orig_idx, item.clone()))
-                        .collect();
+            let (orig_indices, filtered_books): (
+                Vec<usize>,
+                Vec<(i64, bool, ebook_parsers::ParsedBook)>,
+            ) = match mode {
+                "favorite" => {
+                    let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
+                        b_list
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, (_, is_fav, _))| *is_fav)
+                            .map(|(orig_idx, item)| (orig_idx, item.clone()))
+                            .collect();
 
-                let indices: Vec<usize> = filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
-                let books: Vec<_> = filtered_with_indices
-                    .into_iter()
-                    .map(|(_, item)| item)
-                    .collect();
-                (indices, books)
-            }
-            "read" => {
-                let read_book_ids: Vec<i64> = {
-                    let conn = db_conn_for_refresh.borrow();
-                    let prep = conn
-                        .prepare("SELECT book_id FROM reading_progress WHERE percentage >= 99.9");
-                    match prep {
-                        Ok(mut stmt) => match stmt.query_map([], |row| row.get::<_, i64>(0)) {
-                            Ok(rows) => rows.filter_map(Result::ok).collect(),
+                    let indices: Vec<usize> = filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
+                    let books: Vec<_> = filtered_with_indices
+                        .into_iter()
+                        .map(|(_, item)| item)
+                        .collect();
+                    (indices, books)
+                }
+                "read" => {
+                    let read_book_ids: Vec<i64> = {
+                        let conn = db_conn_for_refresh.borrow();
+                        let prep = conn
+                            .prepare("SELECT book_id FROM reading_progress WHERE percentage >= 99.9");
+                        match prep {
+                            Ok(mut stmt) => match stmt.query_map([], |row| row.get::<_, i64>(0)) {
+                                Ok(rows) => rows.filter_map(Result::ok).collect(),
+                                Err(_) => Vec::new(),
+                            },
                             Err(_) => Vec::new(),
-                        },
-                        Err(_) => Vec::new(),
-                    }
-                };
+                        }
+                    };
 
-                let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
-                    b_list
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, (book_id, _, _))| read_book_ids.contains(book_id))
-                        .map(|(orig_idx, item)| (orig_idx, item.clone()))
+                    let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
+                        b_list
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, (book_id, _, _))| read_book_ids.contains(book_id))
+                            .map(|(orig_idx, item)| (orig_idx, item.clone()))
+                            .collect();
+
+                    let indices: Vec<usize> = filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
+                    let books: Vec<_> = filtered_with_indices
+                        .into_iter()
+                        .map(|(_, item)| item)
                         .collect();
-
-                let indices: Vec<usize> = filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
-                let books: Vec<_> = filtered_with_indices
-                    .into_iter()
-                    .map(|(_, item)| item)
-                    .collect();
-                (indices, books)
-            }
-            _ => ((0..b_list.len()).collect(), b_list.clone()),
-        };
+                    (indices, books)
+                }
+                _ => ((0..b_list.len()).collect(), b_list.clone()),
+            };
 
             let on_open = get_cb();
             let del = del_cb.clone();
@@ -692,19 +707,71 @@ fn build_ui(app: &Application) {
         *refresh_all_books_cell.borrow_mut() = Some(refresh_fn);
     }
 
+    {
+        let stack_ref = views_stack.clone();
+        let books_ref = books.clone();
+        let query_ref = search_query.clone();
+        let del_cb = on_delete_book.clone();
+        let get_cb = get_open_cb.clone();
+        let fav_cb_getter = get_fav_cb.clone();
+
+        let refresh_search_fn: Rc<dyn Fn()> = Rc::new(move || {
+            let current_query = query_ref.borrow().clone();
+            let q_lower = current_query.to_lowercase();
+            let b_list = books_ref.borrow();
+
+            let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
+                b_list
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (_, _, book))| book.title.to_lowercase().contains(&q_lower))
+                    .map(|(orig_idx, item)| (orig_idx, item.clone()))
+                    .collect();
+
+            let orig_indices: Vec<usize> =
+                filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
+            let filtered_books: Vec<_> = filtered_with_indices
+                .into_iter()
+                .map(|(_, item)| item)
+                .collect();
+
+            let on_open = get_cb();
+            let del = del_cb.clone();
+            let fav = fav_cb_getter();
+
+            let view = search::create_search_view(
+                &filtered_books,
+                &current_query,
+                move |filtered_idx| {
+                    if let Some(&orig_idx) = orig_indices.get(filtered_idx) {
+                        on_open(orig_idx);
+                    }
+                },
+                move |id| (*del)(id),
+                move |id| (*fav)(id),
+            );
+
+            if let Some(old) = stack_ref.child_by_name("search_results") {
+                stack_ref.remove(&old);
+            }
+            stack_ref.add_named(&view, Some("search_results"));
+        });
+
+        *refresh_search_cell.borrow_mut() = Some(refresh_search_fn);
+    }
+
     let on_book_added: Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))> = {
         let books_for_add = books.clone();
         let conn_for_add = db_conn.clone();
         let ref_cell_for_add = refresh_library.clone();
         let refresh_all_for_add = refresh_all_books_cell.clone();
+        let refresh_search_for_add = refresh_search_cell.clone();
         let stack_for_add = views_stack.clone();
         let update_sb_add = update_sidebar.clone();
 
         let cb = add_callback_cell.clone();
 
         let inner_cb = {
-            // let cb = cb.clone(); // Возможно, буду использовать для рекурсивной регистрации
-            // замыкания
             Rc::new(
                 move |(book, file_path): (ebook_parsers::ParsedBook, std::path::PathBuf)| {
                     println!(
@@ -743,6 +810,9 @@ fn build_ui(app: &Application) {
                         refresh_rc();
                     }
                     if let Some(refresh_rc) = refresh_all_for_add.borrow().as_ref() {
+                        refresh_rc();
+                    }
+                    if let Some(refresh_rc) = refresh_search_for_add.borrow().as_ref() {
                         refresh_rc();
                     }
 
@@ -809,6 +879,8 @@ fn create_header_bar(
     views_stack: &Stack,
     sidebar_container: &gtk4::Box,
     refresh_reader_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    search_query: Rc<RefCell<String>>,
+    refresh_search_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
 ) -> HeaderBar {
     let header_bar = HeaderBar::new();
 
@@ -842,6 +914,62 @@ fn create_header_bar(
         .icon_name("system-search-symbolic")
         .tooltip_text("Поиск")
         .build();
+
+    let search_entry = SearchEntry::builder()
+        .placeholder_text("Поиск по названию...")
+        .width_chars(25)
+        .build();
+
+    let search_popover = Popover::builder()
+        .child(&search_entry)
+        .autohide(true)
+        .build();
+    search_popover.set_parent(&search_btn);
+
+    let popover_for_btn = search_popover.clone();
+    let entry_for_btn = search_entry.clone();
+    search_btn.connect_clicked(move |_| {
+        if popover_for_btn.is_visible() {
+            popover_for_btn.popdown();
+        } else {
+            popover_for_btn.popup();
+            entry_for_btn.grab_focus();
+        }
+    });
+
+    let q_ref = search_query.clone();
+    let stack_for_search = views_stack.clone();
+    let refresh_search_fn = refresh_search_cell.clone();
+    let sidebar_for_search = sidebar_container.clone();
+
+    search_entry.connect_search_changed(move |entry| {
+        let text = entry.text();
+        *q_ref.borrow_mut() = text.to_string();
+
+        if text.is_empty() {
+            stack_for_search.set_visible_child_name("library");
+        } else {
+            sidebar_for_search.set_visible(true);
+            if let Some(refresh_fn) = refresh_search_fn.borrow().as_ref() {
+                refresh_fn();
+            }
+            stack_for_search.set_visible_child_name("search_results");
+        }
+    });
+
+    let q_ref_clear = search_query.clone();
+    let stack_for_clear = views_stack.clone();
+    let popover_for_stop = search_popover.clone();
+    search_entry.connect_stop_search(move |entry| {
+        if entry.text().is_empty() {
+            popover_for_stop.popdown();
+        } else {
+            entry.set_text("");
+            *q_ref_clear.borrow_mut() = String::new();
+            stack_for_clear.set_visible_child_name("library");
+        }
+    });
+
     let bookmarks_btn = Button::builder()
         .icon_name("user-bookmarks-symbolic")
         .tooltip_text("Закладки")
