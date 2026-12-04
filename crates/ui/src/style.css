@@ -239,3 +239,126 @@ label.chapter-title-text {
     background-color: alpha(#000000, 0.06);
     border-radius: 12px;
 }
+.appearance-popover > contents {
+    background-color: #faf8f4;
+    border-radius: 18px;
+    border: 1px solid rgba(40, 44, 38, 0.12);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+}
+
+.appearance-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: #232621;
+}
+
+.appearance-section-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #777b72;
+}
+
+.appearance-field-label {
+    font-size: 14px;
+    font-weight: 500;
+    color: #6f736b;
+}
+
+.theme-card-btn {
+    padding: 8px 6px;
+    border-radius: 12px;
+    border: 1.5px solid transparent;
+    transition: all 120ms ease;
+}
+
+.theme-card-light {
+    background-color: #f6f7f2;
+    border-color: #d6dcd0;
+}
+
+.theme-card-light .theme-preview-aa {
+    font-size: 26px;
+    font-weight: 500;
+    color: #262b23;
+}
+
+.theme-card-light .theme-preview-name {
+    font-size: 12px;
+    color: #262b23;
+}
+
+.theme-card-sepia {
+    background-color: #efe0c6;
+    border-color: #e4d1b0;
+}
+
+.theme-card-sepia .theme-preview-aa {
+    font-size: 26px;
+    font-weight: 500;
+    color: #7a5c38;
+}
+
+.theme-card-sepia .theme-preview-name {
+    font-size: 12px;
+    color: #7a5c38;
+}
+
+.theme-card-dark {
+    background-color: #292e29;
+    border-color: #292e29;
+}
+
+.theme-card-dark .theme-preview-aa {
+    font-size: 26px;
+    font-weight: 500;
+    color: #e6ece4;
+}
+
+.theme-card-dark .theme-preview-name {
+    font-size: 12px;
+    color: #cfd6cc;
+}
+
+.theme-card-btn.is-selected {
+    border-color: #4b6b43;
+    border-width: 2px;
+}
+
+.appearance-font-combo > box {
+    background-color: #efeee9;
+    border-radius: 12px;
+    padding: 4px 12px;
+    font-size: 16px;
+    color: #232621;
+}
+
+.appearance-step-btn {
+    background-color: #efeee9;
+    color: #232621;
+    font-size: 16px;
+    font-weight: 500;
+    border-radius: 12px;
+    border: none;
+}
+
+.appearance-step-btn:hover {
+    background-color: #e5e3dc;
+}
+
+.appearance-size-value {
+    font-size: 16px;
+    font-weight: 600;
+    color: #232621;
+}
+
+.appearance-size-unit {
+    font-size: 15px;
+}
+
+.appearance-width-btn {
+    font-size: 15px;
+    font-weight: 600;
+    color: #3f5e39;
+    padding: 4px 8px;
+}

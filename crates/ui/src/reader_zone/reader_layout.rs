@@ -7,6 +7,7 @@ pub struct ReaderLayout {
     pub toggle_sidebar_btn: Button,
     pub chapter_heading: Label,
     pub paragraphs_box: Box,
+    pub text_box: Box,
     pub text_scroll: ScrolledWindow,
 }
 
@@ -100,7 +101,12 @@ impl ReaderLayout {
             toggle_sidebar_btn,
             chapter_heading,
             paragraphs_box,
+            text_box,
             text_scroll,
         }
+    }
+
+    pub fn set_line_width(&self, mode: crate::setting::LineWidthMode) {
+        self.text_box.set_size_request(mode.width_px(), -1);
     }
 }

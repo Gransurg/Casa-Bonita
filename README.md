@@ -98,8 +98,8 @@
 
 При первом запуске в рабочей директории автоматически инициализируется файл `list.db` и применяются миграции из каталога `migrations/`. Основные таблицы:
 
-- `books` — метаданные книг (`id`, `user_id`, `title`, `author`, `file_path`, `format`, `cover_image_path`, `is_favorite`, `is_finished`, `added_at`).
-- `reading_progress` — прогресс чтения (`id`, `book_id`, `last_position` в формате `глава:страница`, `percentage`, `last_read_at`, `total_time_spent`).
+- `books` – метаданные книг (`id`, `user_id`, `title`, `author`, `file_path`, `format`, `cover_image_path`, `is_favorite`, `is_finished`, `added_at`).
+- `reading_progress` – прогресс чтения (`id`, `book_id`, `last_position` в формате `глава:страница`, `percentage`, `last_read_at`, `total_time_spent`).
 - `annotations` — закладки, выделения и заметки (`id`, `book_id`, `type`, `text_content`, `note_content`, `chapter_index`, `page_index`, `created_at`).
 - `Users` — учетные записи пользователей (`id`, `username`, `password_hash`, `created_at`).
 

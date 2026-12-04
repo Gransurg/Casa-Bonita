@@ -1,7 +1,9 @@
 use ebook_parsers::ParsedBook;
+use rusqlite::Connection;
 use std::cell::RefCell;
 use std::rc::Rc;
-use rusqlite::Connection;
+
+use crate::setting::AppearanceSettings;
 
 pub struct ReaderState {
     pub book_id: i64,
@@ -9,19 +11,28 @@ pub struct ReaderState {
     pub current_chapter_idx: Rc<RefCell<usize>>,
     pub current_page_idx: Rc<RefCell<usize>>,
     pub total_chapters: usize,
+    pub appearance: Rc<RefCell<AppearanceSettings>>,
 }
 
 impl ReaderState {
-    pub fn new(book: &ParsedBook, book_id: i64, db_conn: Rc<RefCell<Connection>>) -> Self {
+    pub fn new(
+        book: &ParsedBook,
+        book_id: i64,
+        db_conn: Rc<RefCell<Connection>>,
+        appearance: Rc<RefCell<AppearanceSettings>>,
+    ) -> Self {
         let mut initial_chapter = 0_usize;
         let mut initial_page = 0_usize;
 
         {
             let conn = db_conn.borrow();
-            if let Ok(Some((last_pos, _, _))) = ebook_db::ProgressRepository::get_progress(&conn, book_id) {
+            if let Ok(Some((last_pos, _, _))) =
+                ebook_db::ProgressRepository::get_progress(&conn, book_id)
+            {
                 let parts: Vec<&str> = last_pos.split(':').collect();
                 if parts.len() == 2 {
-                    if let (Ok(ch), Ok(pg)) = (parts[0].parse::<usize>(), parts[1].parse::<usize>()) {
+                    if let (Ok(ch), Ok(pg)) = (parts[0].parse::<usize>(), parts[1].parse::<usize>())
+                    {
                         if ch < book.chapters.len() {
                             initial_chapter = ch;
                             initial_page = pg;
@@ -37,6 +48,7 @@ impl ReaderState {
             current_chapter_idx: Rc::new(RefCell::new(initial_chapter)),
             current_page_idx: Rc::new(RefCell::new(initial_page)),
             total_chapters: book.chapters.len(),
+            appearance,
         }
     }
 
@@ -44,7 +56,7 @@ impl ReaderState {
         let ch = *self.current_chapter_idx.borrow();
         let pg = *self.current_page_idx.borrow();
         let pos_str = format!("{}:{}", ch, pg);
-        
+
         let total_ch = self.total_chapters.max(1);
         let pages_len = total_pages.max(1);
         let chapter_fraction = ch as f64 / total_ch as f64;

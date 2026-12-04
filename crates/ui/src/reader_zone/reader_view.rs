@@ -4,23 +4,26 @@ use gtk4::{Box, Widget};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::pagination::{estimate_remaining_minutes, paginate_chapter_content};
 use super::reader_layout::ReaderLayout;
 use super::reader_nav::ReaderNavBar;
 use super::reader_sidebar::ReaderSidebar;
 use super::reader_state::ReaderState;
+use crate::pagination::{estimate_remaining_minutes, paginate_chapter_content};
+use crate::setting::settings_view::AppearanceSettings;
 
 pub fn create_reader_view<F>(
     book: &ParsedBook,
     book_id: i64,
     db_conn: Rc<RefCell<rusqlite::Connection>>,
+    appearance: Rc<RefCell<AppearanceSettings>>,
     on_back_to_shelf: F,
 ) -> Widget
 where
     F: Fn() + 'static + Clone,
 {
-    let state = Rc::new(ReaderState::new(book, book_id, db_conn));
+    let state = Rc::new(ReaderState::new(book, book_id, db_conn, appearance));
     let layout = ReaderLayout::new(&book.title, &book.author);
+    layout.set_line_width(state.appearance.borrow().line_width);
 
     let sidebar_slot: Rc<RefCell<Option<Rc<ReaderSidebar>>>> = Rc::new(RefCell::new(None));
     let nav_slot: Rc<RefCell<Option<Rc<ReaderNavBar>>>> = Rc::new(RefCell::new(None));
@@ -106,7 +109,11 @@ where
                     let empty_lbl = gtk4::Label::builder()
                         .label("В этой главе нет текста.")
                         .halign(gtk4::Align::Start)
-                        .css_classes(vec!["dim-label".to_string(), "body".to_string()])
+                        .css_classes(vec![
+                            "dim-label".to_string(),
+                            "body".to_string(),
+                            "reader-body-text".to_string(),
+                        ])
                         .build();
                     p_box.append(&empty_lbl);
                 } else {
@@ -115,7 +122,7 @@ where
                             .label(para)
                             .wrap(true)
                             .halign(gtk4::Align::Start)
-                            .css_classes(vec!["body".to_string()])
+                            .css_classes(vec!["body".to_string(), "reader-body-text".to_string()])
                             .build();
                         p_box.append(&lbl);
                     }
@@ -165,9 +172,12 @@ where
         })
     };
 
-    let nav_bar = Rc::new(ReaderNavBar::new(&layout.text_scroll, on_prev_page, on_next_page));
-    
-    // Добавляем навбар внутрь контейнера макета
+    let nav_bar = Rc::new(ReaderNavBar::new(
+        &layout.text_scroll,
+        on_prev_page,
+        on_next_page,
+    ));
+
     if let Some(text_container) = layout.root.first_child().and_downcast::<Box>() {
         text_container.append(&nav_bar.widget);
     }

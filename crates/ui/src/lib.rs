@@ -3,6 +3,7 @@ mod auth_view;
 mod pagination;
 pub mod reader_zone;
 mod register_view;
+pub mod setting;
 mod sidebar;
 mod views;
 
@@ -44,6 +45,25 @@ fn load_css() {
     }
 }
 
+fn apply_global_appearance(
+    window: &ApplicationWindow,
+    dynamic_provider: &CssProvider,
+    settings: &setting::AppearanceSettings,
+) {
+    for cls in ["app-theme-light", "app-theme-sepia", "app-theme-dark"] {
+        window.remove_css_class(cls);
+    }
+    window.add_css_class(settings.theme.app_css_class());
+
+    let css = format!(
+        "window, window *:not(.theme-card-btn):not(.theme-card-btn *) {{ font-family: \"{}\"; }}\n\
+         window, .body, label {{ font-size: {}px; }}",
+        settings.font_family.replace('"', ""),
+        settings.font_size_px
+    );
+    dynamic_provider.load_from_string(&css);
+}
+
 fn build_ui(app: &Application) {
     let window = ApplicationWindow::builder()
         .application(app)
@@ -51,6 +71,19 @@ fn build_ui(app: &Application) {
         .default_height(750)
         .title("Лист")
         .build();
+
+    let appearance_state = Rc::new(RefCell::new(setting::load_appearance_settings()));
+
+    let dynamic_css_provider = CssProvider::new();
+    if let Some(display) = Display::default() {
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &dynamic_css_provider,
+            gtk4::STYLE_PROVIDER_PRIORITY_USER,
+        );
+    }
+
+    apply_global_appearance(&window, &dynamic_css_provider, &appearance_state.borrow());
 
     let root_box = gtk4::Box::new(Orientation::Horizontal, 0);
 
@@ -76,6 +109,9 @@ fn build_ui(app: &Application) {
     views_stack.set_vexpand(true);
 
     let header_bar = create_header_bar(
+        &window,
+        &dynamic_css_provider,
+        appearance_state.clone(),
         sidebar_container.upcast_ref::<Widget>(),
         &views_stack,
         &sidebar_container,
@@ -511,6 +547,7 @@ fn build_ui(app: &Application) {
         }))
     };
 
+    let appearance_for_open = appearance_state.clone();
     {
         let stack_for_reader = views_stack.clone();
         let sidebar_for_reader = sidebar_container.clone();
@@ -527,14 +564,19 @@ fn build_ui(app: &Application) {
                 let db_conn_reader = db_conn_for_open.clone();
                 let update_sb_inner = update_sb_reader.clone();
 
-                let reader =
-                    reader_zone::create_reader_view(book, *book_id, db_conn_reader, move || {
+                let reader = reader_zone::create_reader_view(
+                    book,
+                    *book_id,
+                    db_conn_reader,
+                    appearance_for_open.clone(),
+                    move || {
                         sidebar_b.set_visible(true);
                         update_sb_inner();
                         if let Some(refresh_rc) = ref_cell_inner.borrow().as_ref() {
                             refresh_rc();
                         }
-                    });
+                    },
+                );
 
                 if let Some(old_reader) = stack_for_reader.child_by_name("reader") {
                     stack_for_reader.remove(&old_reader);
@@ -549,7 +591,7 @@ fn build_ui(app: &Application) {
 
     refresh_library_fn(get_open_cb());
 
-{
+    {
         let stack_ref = views_stack.clone();
         let books_ref = books.clone();
         let db_conn_for_refresh = db_conn.clone();
@@ -584,7 +626,8 @@ fn build_ui(app: &Application) {
                 "read" => {
                     let read_book_ids: Vec<i64> = {
                         let conn = db_conn_for_refresh.borrow();
-                        let prep = conn.prepare("SELECT book_id FROM reading_progress WHERE percentage >= 99.9");
+                        let prep = conn
+                            .prepare("SELECT book_id FROM reading_progress WHERE percentage >= 99.9");
                         match prep {
                             Ok(mut stmt) => match stmt.query_map([], |row| row.get::<_, i64>(0)) {
                                 Ok(rows) => rows.filter_map(Result::ok).collect(),
@@ -748,6 +791,9 @@ fn build_ui(app: &Application) {
 }
 
 fn create_header_bar(
+    window: &ApplicationWindow,
+    dynamic_provider: &CssProvider,
+    appearance_state: Rc<RefCell<setting::AppearanceSettings>>,
     sidebar: &Widget,
     views_stack: &Stack,
     sidebar_container: &gtk4::Box,
@@ -784,10 +830,6 @@ fn create_header_bar(
         .icon_name("system-search-symbolic")
         .tooltip_text("Поиск")
         .build();
-    // let filter_btn = Button::builder()
-    //     .icon_name("view-filter-symbolic")
-    //     .tooltip_text("Фильтры")
-    //     .build();
     let bookmarks_btn = Button::builder()
         .icon_name("user-bookmarks-symbolic")
         .tooltip_text("Закладки")
@@ -797,9 +839,29 @@ fn create_header_bar(
         .tooltip_text("Настройки")
         .build();
 
+    let settings_btn_widget: Widget = settings_btn.clone().upcast();
+    let initial_appearance = appearance_state.borrow().clone();
+    let win_for_settings = window.clone();
+    let provider_for_settings = dynamic_provider.clone();
+    let state_for_settings = appearance_state;
+
+    let appearance_popover = setting::create_appearance_popover(
+        &settings_btn_widget,
+        initial_appearance,
+        move |updated| {
+            *state_for_settings.borrow_mut() = updated.clone();
+            setting::save_appearance_settings(&updated);
+            apply_global_appearance(&win_for_settings, &provider_for_settings, &updated);
+        },
+    );
+
+    let popover_for_click = appearance_popover.clone();
+    settings_btn.connect_clicked(move |_| {
+        popover_for_click.popup();
+    });
+
     header_bar.pack_end(&settings_btn);
     header_bar.pack_end(&bookmarks_btn);
-    // header_bar.pack_end(&filter_btn);
     header_bar.pack_end(&search_btn);
 
     header_bar
