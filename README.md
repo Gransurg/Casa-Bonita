@@ -107,7 +107,9 @@
 
 ### Подготовка окружения
 
-Убедитесь, что в системе установлены библиотеки разработки GTK4, Libadwaita и SQLite3. При использовании Nix достаточно войти в окружение сборки:
+Убедитесь, что в системе установлены библиотеки разработки GTK4, Libadwaita, SQLite3, graphene, gdk-pixbuf, pango, cairo, harfbuzz, gtk4-layer-shell.
+Возможно, для GTK зависимостей могут понадобиться .dev версии пакетов
+. При использовании Nix достаточно войти в окружение сборки:
 
 ```bash
 nix-shell
@@ -120,3 +122,6 @@ git clone https://github.com/Gransurg/Casa-Bonita.git
 cd Ebook_true
 cargo run --release
 ```
+### Опционально
+
+Для изменения основных иконок используйте nwg-look (https://github.com/nwg-piotr/nwg-look)
