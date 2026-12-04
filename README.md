@@ -116,7 +116,7 @@ nix-shell
 ### Сборка из исходного кода
 
 ```bash
-git clone [https://github.com/Gransurg/Ebook_true.git](https://github.com/Gransurg/Ebook_true.git)
+git clone https://github.com/Gransurg/Casa-Bonita.git
 cd Ebook_true
 cargo run --release
 ```

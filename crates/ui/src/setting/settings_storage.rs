@@ -8,7 +8,7 @@ use crate::setting::settings_view::{
 pub fn config_file_path() -> Option<PathBuf> {
     if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
         if !xdg.is_empty() {
-            return Some(PathBuf::from(xdg).join("list").join("appearance.conf"));
+            return Some(PathBuf::from(xdg).join("casa-bonita").join("appearance.conf"));
         }
     }
 
@@ -16,7 +16,7 @@ pub fn config_file_path() -> Option<PathBuf> {
     Some(
         PathBuf::from(home)
             .join(".config")
-            .join("list")
+            .join("casa-bonita")
             .join("appearance.conf"),
     )
 }

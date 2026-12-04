@@ -20,7 +20,7 @@ use views::create_library_view;
 
 pub fn run_app() -> adw::glib::ExitCode {
     let app = Application::builder()
-        .application_id("com.github.methissedrac.list")
+        .application_id("com.github.Gransurg.Casa-Bonita")
         .build();
 
     app.connect_startup(|_| load_css());
@@ -69,7 +69,7 @@ fn build_ui(app: &Application) {
         .application(app)
         .default_width(1200)
         .default_height(750)
-        .title("Лист")
+        .title("Casa-Bonita")
         .build();
 
     let appearance_state = Rc::new(RefCell::new(setting::load_appearance_settings()));
@@ -615,58 +615,57 @@ fn build_ui(app: &Application) {
             let b_list = books_ref.borrow();
             let mode = *filter_mode.borrow();
 
-            let mut orig_indices: Vec<usize> = Vec::new();
-            let mut filtered_books: Vec<(i64, bool, ebook_parsers::ParsedBook)> = Vec::new();
-
-            match mode {
-                "favorite" => {
-                    let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
-                        b_list
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, (_, is_fav, _))| *is_fav)
-                            .map(|(orig_idx, item)| (orig_idx, item.clone()))
-                            .collect();
-
-                    orig_indices = filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
-                    filtered_books = filtered_with_indices
-                        .into_iter()
-                        .map(|(_, item)| item)
+        let (orig_indices, filtered_books): (
+            Vec<usize>,
+            Vec<(i64, bool, ebook_parsers::ParsedBook)>,
+        ) = match mode {
+            "favorite" => {
+                let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
+                    b_list
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, (_, is_fav, _))| *is_fav)
+                        .map(|(orig_idx, item)| (orig_idx, item.clone()))
                         .collect();
-                }
-                "read" => {
-                    let read_book_ids: Vec<i64> = {
-                        let conn = db_conn_for_refresh.borrow();
-                        let prep = conn
-                            .prepare("SELECT book_id FROM reading_progress WHERE percentage >= 99.9");
-                        match prep {
-                            Ok(mut stmt) => match stmt.query_map([], |row| row.get::<_, i64>(0)) {
-                                Ok(rows) => rows.filter_map(Result::ok).collect(),
-                                Err(_) => Vec::new(),
-                            },
-                            Err(_) => Vec::new(),
-                        }
-                    };
 
-                    let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
-                        b_list
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, (book_id, _, _))| read_book_ids.contains(book_id))
-                            .map(|(orig_idx, item)| (orig_idx, item.clone()))
-                            .collect();
-
-                    orig_indices = filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
-                    filtered_books = filtered_with_indices
-                        .into_iter()
-                        .map(|(_, item)| item)
-                        .collect();
-                }
-                _ => {
-                    orig_indices = (0..b_list.len()).collect();
-                    filtered_books = b_list.clone();
-                }
+                let indices: Vec<usize> = filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
+                let books: Vec<_> = filtered_with_indices
+                    .into_iter()
+                    .map(|(_, item)| item)
+                    .collect();
+                (indices, books)
             }
+            "read" => {
+                let read_book_ids: Vec<i64> = {
+                    let conn = db_conn_for_refresh.borrow();
+                    let prep = conn
+                        .prepare("SELECT book_id FROM reading_progress WHERE percentage >= 99.9");
+                    match prep {
+                        Ok(mut stmt) => match stmt.query_map([], |row| row.get::<_, i64>(0)) {
+                            Ok(rows) => rows.filter_map(Result::ok).collect(),
+                            Err(_) => Vec::new(),
+                        },
+                        Err(_) => Vec::new(),
+                    }
+                };
+
+                let filtered_with_indices: Vec<(usize, (i64, bool, ebook_parsers::ParsedBook))> =
+                    b_list
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, (book_id, _, _))| read_book_ids.contains(book_id))
+                        .map(|(orig_idx, item)| (orig_idx, item.clone()))
+                        .collect();
+
+                let indices: Vec<usize> = filtered_with_indices.iter().map(|(idx, _)| *idx).collect();
+                let books: Vec<_> = filtered_with_indices
+                    .into_iter()
+                    .map(|(_, item)| item)
+                    .collect();
+                (indices, books)
+            }
+            _ => ((0..b_list.len()).collect(), b_list.clone()),
+        };
 
             let on_open = get_cb();
             let del = del_cb.clone();
@@ -704,7 +703,8 @@ fn build_ui(app: &Application) {
         let cb = add_callback_cell.clone();
 
         let inner_cb = {
-            let cb = cb.clone();
+            // let cb = cb.clone(); // Возможно, буду использовать для рекурсивной регистрации
+            // замыкания
             Rc::new(
                 move |(book, file_path): (ebook_parsers::ParsedBook, std::path::PathBuf)| {
                     println!(

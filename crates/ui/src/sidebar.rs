@@ -30,7 +30,7 @@ pub fn create_sidebar(
     top_bar.set_margin_bottom(12);
 
     let app_title = Label::builder()
-        .label("Лист")
+        .label("Casa-Bonita")
         .halign(gtk4::Align::Start)
         .hexpand(true)
         .css_classes(vec!["heading".to_string()])
