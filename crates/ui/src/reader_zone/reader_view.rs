@@ -28,16 +28,14 @@ where
     let sidebar_slot: Rc<RefCell<Option<Rc<ReaderSidebar>>>> = Rc::new(RefCell::new(None));
     let nav_slot: Rc<RefCell<Option<Rc<ReaderNavBar>>>> = Rc::new(RefCell::new(None));
 
-    {
-        let cb_back = on_back_to_shelf;
-        let state_back = state.clone();
-        let pages_len_ref = Rc::new(RefCell::new(1_usize));
+{
+    let cb_back = on_back_to_shelf;
+    // let state_back = state.clone();
 
-        layout.back_btn.connect_clicked(move |_| {
-            state_back.save(*pages_len_ref.borrow());
-            cb_back();
-        });
-    }
+    layout.back_btn.connect_clicked(move |_| {
+        cb_back();
+    });
+}
 
     {
         let sb_slot = sidebar_slot.clone();

@@ -11,6 +11,7 @@ pub struct ReaderState {
     pub current_chapter_idx: Rc<RefCell<usize>>,
     pub current_page_idx: Rc<RefCell<usize>>,
     pub total_chapters: usize,
+    pub is_txt: bool,
     pub appearance: Rc<RefCell<AppearanceSettings>>,
 }
 
@@ -42,12 +43,15 @@ impl ReaderState {
             }
         }
 
+        let is_txt = matches!(book.format, ebook_core::BookFormat::Txt);
+
         Self {
             book_id,
             db_conn,
             current_chapter_idx: Rc::new(RefCell::new(initial_chapter)),
             current_page_idx: Rc::new(RefCell::new(initial_page)),
             total_chapters: book.chapters.len(),
+            is_txt,
             appearance,
         }
     }
@@ -57,11 +61,20 @@ impl ReaderState {
         let pg = *self.current_page_idx.borrow();
         let pos_str = format!("{}:{}", ch, pg);
 
-        let total_ch = self.total_chapters.max(1);
         let pages_len = total_pages.max(1);
-        let chapter_fraction = ch as f64 / total_ch as f64;
-        let page_fraction = ((pg as f64 + 1.0) / (pages_len as f64)) / total_ch as f64;
-        let percentage = ((chapter_fraction + page_fraction) * 100.0).clamp(0.0, 100.0);
+
+        let percentage = if self.is_txt {
+            if pages_len <= 1 {
+                0.0
+            } else {
+                ((pg as f64 / (pages_len - 1) as f64) * 100.0).clamp(0.0, 100.0)
+            }
+        } else {
+            let total_ch = self.total_chapters.max(1);
+            let chapter_fraction = ch as f64 / total_ch as f64;
+            let page_fraction = ((pg as f64 + 1.0) / (pages_len as f64)) / total_ch as f64;
+            ((chapter_fraction + page_fraction) * 100.0).clamp(0.0, 100.0)
+        };
 
         let conn = self.db_conn.borrow();
         let _ = ebook_db::ProgressRepository::save_progress(
