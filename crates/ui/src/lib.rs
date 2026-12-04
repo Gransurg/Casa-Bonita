@@ -56,7 +56,7 @@ fn apply_global_appearance(
     window.add_css_class(settings.theme.app_css_class());
 
     let css = format!(
-        "window, window *:not(.theme-card-btn):not(.theme-card-btn *) {{ font-family: \"{}\"; }}\n\
+        "window {{ font-family: \"{}\"; }}\n\
          window, .body, label {{ font-size: {}px; }}",
         settings.font_family.replace('"', ""),
         settings.font_size_px

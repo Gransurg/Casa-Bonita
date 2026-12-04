@@ -111,7 +111,7 @@ pub const AVAILABLE_FONTS: &[&str] = &[
     "Georgia",
     "Merriweather",
     "Liberation Serif",
-    "Sans",
+    "Sans"
 ];
 
 pub const MIN_FONT_SIZE_PX: i32 = 12;

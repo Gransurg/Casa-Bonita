@@ -362,3 +362,61 @@ label.chapter-title-text {
     color: #3f5e39;
     padding: 4px 8px;
 }
+
+
+/* Светлая тема */
+window.app-theme-light {
+    background-color: #FAF9F6;
+    color: #2D3F35;
+}
+
+/* Сепия */
+window.app-theme-sepia {
+    background-color: #F4ECD8;
+    color: #4A3B2C;
+}
+
+window.app-theme-sepia .sidebar {
+    background-color: #EBDFC5;
+    border-right: 1px solid #D9CBAB;
+}
+
+window.app-theme-sepia .reading-banner {
+    background-color: #E8DCC2;
+    border: 1px solid #D9CBAB;
+}
+
+/* Тёмная тема */
+window.app-theme-dark {
+    background-color: #1E221E;
+    color: #D4DDD2;
+}
+
+window.app-theme-dark .sidebar {
+    background-color: #171A17;
+    border-right: 1px solid #2B332B;
+}
+
+window.app-theme-dark .reading-banner {
+    background-color: #252A25;
+    border: 1px solid #313A31;
+}
+
+/* Верхняя панель в темах */
+window.app-theme-light headerbar {
+    background-color: #FAF9F6;
+    color: #2D3F35;
+    border-bottom: 1px solid #E3E5DD;
+}
+
+window.app-theme-sepia headerbar {
+    background-color: #F4ECD8;
+    color: #4A3B2C;
+    border-bottom: 1px solid #D9CBAB;
+}
+
+window.app-theme-dark headerbar {
+    background-color: #1E221E;
+    color: #D4DDD2;
+    border-bottom: 1px solid #2B332B;
+}
