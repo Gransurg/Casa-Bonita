@@ -119,7 +119,7 @@ nix-shell
 
 ```bash
 git clone https://github.com/Gransurg/Casa-Bonita.git
-cd Ebook_true
+cd Casa-Bonita
 cargo run --release
 ```
 ### Опционально
