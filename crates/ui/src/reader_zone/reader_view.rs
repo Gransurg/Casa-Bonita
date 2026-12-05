@@ -147,27 +147,52 @@ where
                     p_box.append(&empty_lbl);
                 } else {
                     for para in page_paragraphs {
-                        let lbl = gtk4::Label::builder()
-                            .label(para)
-                            .selectable(true)
-                            .wrap(true)
-                            .halign(gtk4::Align::Start)
-                            .css_classes(vec!["body".to_string(), "reader-body-text".to_string()])
-                            .build();
+                        let mut is_highlighted = false;
+                        let mut markup_text = None;
 
                         if let Some(ref needle) = highlight_query {
                             if matched_label.is_none() && para.contains(needle.as_str()) {
-                                lbl.add_css_class("note-highlight");
-                                matched_label = Some(lbl.clone());
+                                is_highlighted = true;
+                                if let Some(byte_idx) = para.find(needle.as_str()) {
+                                    let before = &para[..byte_idx];
+                                    let target = &para[byte_idx..byte_idx + needle.len()];
+                                    let after = &para[byte_idx + needle.len()..];
 
-                                let lbl_timer = lbl.clone();
-                                glib::timeout_add_local_once(
-                                    Duration::from_millis(NOTE_HIGHLIGHT_DURATION_MS),
-                                    move || {
-                                        lbl_timer.remove_css_class("note-highlight");
-                                    },
-                                );
+                                    let escaped_before = glib::markup_escape_text(before);
+                                    let escaped_target = glib::markup_escape_text(target);
+                                    let escaped_after = glib::markup_escape_text(after);
+
+                                    markup_text = Some(format!(
+                                        "{}<span background=\"#ffe066\" color=\"#000000\">{}</span>{}",
+                                        escaped_before, escaped_target, escaped_after
+                                    ));
+                                }
                             }
+                        }
+
+                        let lbl_builder = gtk4::Label::builder()
+                            .selectable(true)
+                            .wrap(true)
+                            .halign(gtk4::Align::Start)
+                            .css_classes(vec!["body".to_string(), "reader-body-text".to_string()]);
+
+                        let lbl = if let Some(ref markup) = markup_text {
+                            lbl_builder.use_markup(true).label(markup).build()
+                        } else {
+                            lbl_builder.label(para).build()
+                        };
+
+                        if is_highlighted {
+                            matched_label = Some(lbl.clone());
+                            let lbl_timer = lbl.clone();
+                            let original_para = para.clone();
+                            glib::timeout_add_local_once(
+                                Duration::from_millis(NOTE_HIGHLIGHT_DURATION_MS),
+                                move || {
+                                    lbl_timer.set_use_markup(false);
+                                    lbl_timer.set_text(&original_para);
+                                },
+                            );
                         }
 
                         p_box.append(&lbl);
@@ -191,16 +216,26 @@ where
             if let Some(target_lbl) = matched_label {
                 let scroll_for_idle = scroll_ref.clone();
                 let box_for_idle = p_box.clone();
+                
                 glib::idle_add_local_once(move || {
-                    if let Some((_x, y)) = target_lbl.translate_coordinates(&box_for_idle, 0.0, 0.0)
-                    {
-                        let adj = scroll_for_idle.vadjustment();
-                        let max_val = (adj.upper() - adj.page_size()).max(adj.lower());
-                        let desired = (y - adj.page_size() * 0.25)
-                            .max(adj.lower())
-                            .min(max_val);
-                        adj.set_value(desired);
+                    let scroll_clone = scroll_for_idle.clone();
+                    let box_clone = box_for_idle.clone();
+                    let lbl_clone = target_lbl.clone();
+
+                    glib::idle_add_local_once(move || {
+                        if lbl_clone.root().is_some() && box_clone.root().is_some() && lbl_clone.is_realized() {
+                        let point = gtk4::graphene::Point::new(0.0, 0.0);
+                        if let Some(transformed_point) = lbl_clone.compute_point(&box_clone, &point) {
+                            let y = transformed_point.y() as f64;
+                            let adj = scroll_clone.vadjustment();
+                            let max_val = (adj.upper() - adj.page_size()).max(adj.lower());
+                            let desired = (y - adj.page_size() * 0.25)
+                                .max(adj.lower())
+                                .min(max_val);
+                            adj.set_value(desired);
+                        }
                     }
+                    });
                 });
             }
 

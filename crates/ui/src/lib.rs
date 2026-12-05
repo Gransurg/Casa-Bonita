@@ -36,7 +36,7 @@ pub fn run_app() -> adw::glib::ExitCode {
 
 fn load_css() {
     let provider = CssProvider::new();
-    provider.load_from_string(include_str!("style.css"));
+    provider.load_from_string(include_str!("../../../assets/styles/style.css"));
 
     if let Some(display) = Display::default() {
         gtk4::style_context_add_provider_for_display(
