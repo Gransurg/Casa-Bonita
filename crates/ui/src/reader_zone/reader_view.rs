@@ -8,7 +8,7 @@ use super::reader_layout::ReaderLayout;
 use super::reader_nav::ReaderNavBar;
 use super::reader_sidebar::ReaderSidebar;
 use super::reader_state::ReaderState;
-use crate::notes::attach_note_context_menu;
+use crate::notes::attach_page_note_context_menu;
 use crate::pagination::{estimate_remaining_minutes, paginate_chapter_content};
 use crate::setting::settings_view::AppearanceSettings;
 
@@ -116,6 +116,15 @@ where
                 })
             };
 
+            attach_page_note_context_menu(
+                &p_box,
+                state_ref.book_id,
+                ch_idx,
+                pg_idx,
+                state_ref.db_conn.clone(),
+                on_note_saved.clone(),
+            );
+
             if let Some(page_paragraphs) = pages.get(pg_idx) {
                 if pg_idx == 0 && page_paragraphs.is_empty() {
                     let empty_lbl = gtk4::Label::builder()
@@ -132,19 +141,11 @@ where
                     for para in page_paragraphs {
                         let lbl = gtk4::Label::builder()
                             .label(para)
+                            .selectable(true)
                             .wrap(true)
                             .halign(gtk4::Align::Start)
                             .css_classes(vec!["body".to_string(), "reader-body-text".to_string()])
                             .build();
-
-                        attach_note_context_menu(
-                            &lbl,
-                            state_ref.book_id,
-                            ch_idx,
-                            pg_idx,
-                            state_ref.db_conn.clone(),
-                            on_note_saved.clone(),
-                        );
 
                         p_box.append(&lbl);
                     }

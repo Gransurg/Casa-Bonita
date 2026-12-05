@@ -134,37 +134,40 @@ impl NotesTab {
     }
 }
 
-pub fn attach_note_context_menu(
-    paragraph_label: &Label,
+pub fn attach_page_note_context_menu(
+    paragraphs_box: &Box,
     book_id: i64,
     chapter_index: usize,
     page_index: usize,
     db_conn: Rc<RefCell<Connection>>,
     on_note_saved: Rc<dyn Fn()>,
 ) {
-    paragraph_label.set_selectable(true);
-
     let menu_model = gio::Menu::new();
     menu_model.append(Some("Добавить заметку"), Some("reader.add-note"));
 
     let popover = PopoverMenu::from_model(Some(&menu_model));
-    popover.set_parent(paragraph_label);
-    popover.set_has_arrow(false);
+    popover.set_parent(paragraphs_box);
+    popover.set_has_arrow(true);
+
+    let active_label: Rc<RefCell<Option<Label>>> = Rc::new(RefCell::new(None));
 
     let action_group = gio::SimpleActionGroup::new();
     let add_note_action = gio::SimpleAction::new("add-note", None);
 
-    let label_for_action = paragraph_label.clone();
+    let active_for_action = active_label.clone();
     let db_for_action = db_conn.clone();
     let saved_cb = on_note_saved.clone();
 
     add_note_action.connect_activate(move |_, _| {
-        let selected_text = extract_selected_text(&label_for_action);
+        let lbl_opt = active_for_action.borrow().clone();
+        let Some(lbl) = lbl_opt else { return };
+
+        let selected_text = extract_selected_text(&lbl);
         if selected_text.is_empty() {
             return;
         }
 
-        let parent_window = label_for_action
+        let parent_window = lbl
             .root()
             .and_then(|r| r.downcast::<gtk4::Window>().ok());
 
@@ -180,17 +183,28 @@ pub fn attach_note_context_menu(
     });
 
     action_group.add_action(&add_note_action);
-    paragraph_label.insert_action_group("reader", Some(&action_group));
+    paragraphs_box.insert_action_group("reader", Some(&action_group));
 
     let right_click = GestureClick::new();
     right_click.set_button(3);
+    right_click.set_propagation_phase(gtk4::PropagationPhase::Capture);
 
-    let label_for_click = paragraph_label.clone();
+    let box_for_click = paragraphs_box.clone();
     let popover_for_click = popover.clone();
     let action_for_click = add_note_action.clone();
+    let active_for_click = active_label.clone();
 
     right_click.connect_pressed(move |gesture, _, x, y| {
-        let has_selection = !extract_selected_text(&label_for_click).is_empty();
+        let hit_label = box_for_click
+            .pick(x, y, gtk4::PickFlags::DEFAULT)
+            .and_then(|w| w.downcast::<Label>().ok());
+
+        let has_selection = hit_label
+            .as_ref()
+            .map(|lbl| !extract_selected_text(lbl).is_empty())
+            .unwrap_or(false);
+
+        *active_for_click.borrow_mut() = hit_label;
         action_for_click.set_enabled(has_selection);
 
         if has_selection {
@@ -201,10 +215,11 @@ pub fn attach_note_context_menu(
         }
     });
 
-    paragraph_label.add_controller(right_click);
+    paragraphs_box.add_controller(right_click);
 
-    paragraph_label.connect_destroy(move |_| {
-        popover.unparent();
+    let popover_for_destroy = popover.clone();
+    paragraphs_box.connect_destroy(move |_| {
+        popover_for_destroy.unparent();
     });
 }
 
