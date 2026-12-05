@@ -420,3 +420,9 @@ window.app-theme-dark headerbar {
     color: #D4DDD2;
     border-bottom: 1px solid #2B332B;
 }
+
+.note-highlight {
+    background-color: alpha(@accent_bg_color, 0.35);
+    border-radius: 4px;
+    transition: background-color 300ms ease;
+}

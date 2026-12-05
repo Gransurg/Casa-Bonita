@@ -22,7 +22,7 @@ impl NotesTab {
         book_id: i64,
         chapter_titles: Rc<Vec<String>>,
         db_conn: Rc<RefCell<Connection>>,
-        on_jump_to_note: Rc<dyn Fn(usize, usize)>,
+        on_jump_to_note: Rc<dyn Fn(usize, usize, Option<String>)>,
         on_count_changed: Rc<dyn Fn(usize)>,
     ) -> Self {
         let scroll = ScrolledWindow::builder()
@@ -94,6 +94,17 @@ impl NotesTab {
                     let target_chapter = record.chapter_index;
                     let target_page = record.page_index;
 
+                    let jump_target_text = record
+                        .text_content
+                        .clone()
+                        .filter(|s| !s.trim().is_empty())
+                        .or_else(|| {
+                            record
+                                .note_content
+                                .clone()
+                                .filter(|s| !s.trim().is_empty())
+                        });
+
                     let jump_inner = jump_cb.clone();
                     let db_del = db_ref.clone();
                     let slot_del = slot_ref.clone();
@@ -102,7 +113,7 @@ impl NotesTab {
                         &record,
                         &chapter_title,
                         Rc::new(move || {
-                            jump_inner(target_chapter, target_page);
+                            jump_inner(target_chapter, target_page, jump_target_text.clone());
                         }),
                         Rc::new(move || {
                             {
@@ -195,6 +206,10 @@ pub fn attach_page_note_context_menu(
     let active_for_click = active_label.clone();
 
     right_click.connect_pressed(move |gesture, _, x, y| {
+        if box_for_click.root().is_none() || popover_for_click.native().is_none() {
+            return;
+        }
+
         let hit_label = box_for_click
             .pick(x, y, gtk4::PickFlags::DEFAULT)
             .and_then(|w| w.downcast::<Label>().ok());
@@ -219,6 +234,7 @@ pub fn attach_page_note_context_menu(
 
     let popover_for_destroy = popover.clone();
     paragraphs_box.connect_destroy(move |_| {
+        popover_for_destroy.popdown();
         popover_for_destroy.unparent();
     });
 }

@@ -32,7 +32,7 @@ impl ReaderSidebar {
         book_id: i64,
         db_conn: Rc<RefCell<Connection>>,
         on_chapter_selected: Rc<dyn Fn(usize)>,
-        on_jump_to_note: Rc<dyn Fn(usize, usize)>,
+        on_jump_to_note: Rc<dyn Fn(usize, usize, Option<String>)>,
     ) -> Self {
         let sidebar = Box::new(Orientation::Vertical, 0);
         sidebar.set_size_request(READER_SIDEBAR_WIDTH, -1);

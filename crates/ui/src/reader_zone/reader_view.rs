@@ -1,8 +1,9 @@
 use adw::prelude::*;
 use ebook_parsers::ParsedBook;
-use gtk4::{Box, Widget};
+use gtk4::{glib, Box, Widget};
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use super::reader_layout::ReaderLayout;
 use super::reader_nav::ReaderNavBar;
@@ -11,6 +12,8 @@ use super::reader_state::ReaderState;
 use crate::notes::attach_page_note_context_menu;
 use crate::pagination::{estimate_remaining_minutes, paginate_chapter_content};
 use crate::setting::settings_view::AppearanceSettings;
+
+const NOTE_HIGHLIGHT_DURATION_MS: u64 = 2000;
 
 pub fn create_reader_view<F>(
     book: &ParsedBook,
@@ -33,6 +36,7 @@ where
 
     let sidebar_slot: Rc<RefCell<Option<Rc<ReaderSidebar>>>> = Rc::new(RefCell::new(None));
     let nav_slot: Rc<RefCell<Option<Rc<ReaderNavBar>>>> = Rc::new(RefCell::new(None));
+    let pending_highlight: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
 
     {
         let cb_back = on_back_to_shelf;
@@ -75,6 +79,7 @@ where
         let scroll_ref = layout.text_scroll.clone();
         let sb_slot = sidebar_slot.clone();
         let nav_s = nav_slot.clone();
+        let highlight_ref = pending_highlight.clone();
 
         Rc::new(move || {
             let ch_idx = *state_ref.current_chapter_idx.borrow();
@@ -125,6 +130,9 @@ where
                 on_note_saved.clone(),
             );
 
+            let highlight_query = highlight_ref.borrow_mut().take();
+            let mut matched_label: Option<gtk4::Label> = None;
+
             if let Some(page_paragraphs) = pages.get(pg_idx) {
                 if pg_idx == 0 && page_paragraphs.is_empty() {
                     let empty_lbl = gtk4::Label::builder()
@@ -147,6 +155,21 @@ where
                             .css_classes(vec!["body".to_string(), "reader-body-text".to_string()])
                             .build();
 
+                        if let Some(ref needle) = highlight_query {
+                            if matched_label.is_none() && para.contains(needle.as_str()) {
+                                lbl.add_css_class("note-highlight");
+                                matched_label = Some(lbl.clone());
+
+                                let lbl_timer = lbl.clone();
+                                glib::timeout_add_local_once(
+                                    Duration::from_millis(NOTE_HIGHLIGHT_DURATION_MS),
+                                    move || {
+                                        lbl_timer.remove_css_class("note-highlight");
+                                    },
+                                );
+                            }
+                        }
+
                         p_box.append(&lbl);
                     }
                 }
@@ -163,6 +186,22 @@ where
                     remaining_minutes,
                 );
                 nav.reset_scroll_and_show(&scroll_ref);
+            }
+
+            if let Some(target_lbl) = matched_label {
+                let scroll_for_idle = scroll_ref.clone();
+                let box_for_idle = p_box.clone();
+                glib::idle_add_local_once(move || {
+                    if let Some((_x, y)) = target_lbl.translate_coordinates(&box_for_idle, 0.0, 0.0)
+                    {
+                        let adj = scroll_for_idle.vadjustment();
+                        let max_val = (adj.upper() - adj.page_size()).max(adj.lower());
+                        let desired = (y - adj.page_size() * 0.25)
+                            .max(adj.lower())
+                            .min(max_val);
+                        adj.set_value(desired);
+                    }
+                });
             }
 
             state_ref.save(total_pages);
@@ -220,19 +259,26 @@ where
     let on_jump_to_note = {
         let state_ref = state.clone();
         let render_cb = render_current_page.clone();
+        let highlight_ref = pending_highlight.clone();
 
-        Rc::new(move |target_chapter: usize, target_page: usize| {
-            let max_chapter = state_ref.total_chapters.saturating_sub(1);
-            let clamped_chapter = if state_ref.total_chapters > 0 {
-                target_chapter.min(max_chapter)
-            } else {
-                0
-            };
+        Rc::new(
+            move |target_chapter: usize, target_page: usize, target_quote: Option<String>| {
+                let max_chapter = state_ref.total_chapters.saturating_sub(1);
+                let clamped_chapter = if state_ref.total_chapters > 0 {
+                    target_chapter.min(max_chapter)
+                } else {
+                    0
+                };
 
-            *state_ref.current_chapter_idx.borrow_mut() = clamped_chapter;
-            *state_ref.current_page_idx.borrow_mut() = target_page;
-            render_cb();
-        })
+                *highlight_ref.borrow_mut() = target_quote
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+
+                *state_ref.current_chapter_idx.borrow_mut() = clamped_chapter;
+                *state_ref.current_page_idx.borrow_mut() = target_page;
+                render_cb();
+            },
+        )
     };
 
     let reader_sidebar = Rc::new(ReaderSidebar::new(
