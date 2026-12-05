@@ -4,6 +4,7 @@ use std::path::Path;
 pub mod repositories;
 pub use repositories::BookRepository;
 pub use repositories::progress_repo::ProgressRepository;
+pub use repositories::{AnnotationRecord, AnnotationRepository};
 
 mod embedded {
     use refinery::embed_migrations;

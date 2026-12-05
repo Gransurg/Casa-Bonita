@@ -8,6 +8,7 @@ use super::reader_layout::ReaderLayout;
 use super::reader_nav::ReaderNavBar;
 use super::reader_sidebar::ReaderSidebar;
 use super::reader_state::ReaderState;
+use crate::notes::attach_note_context_menu;
 use crate::pagination::{estimate_remaining_minutes, paginate_chapter_content};
 use crate::setting::settings_view::AppearanceSettings;
 
@@ -21,21 +22,25 @@ pub fn create_reader_view<F>(
 where
     F: Fn() + 'static + Clone,
 {
-    let state = Rc::new(ReaderState::new(book, book_id, db_conn, appearance));
+    let state = Rc::new(ReaderState::new(
+        book,
+        book_id,
+        db_conn.clone(),
+        appearance,
+    ));
     let layout = ReaderLayout::new(&book.title, &book.author);
     layout.set_line_width(state.appearance.borrow().line_width);
 
     let sidebar_slot: Rc<RefCell<Option<Rc<ReaderSidebar>>>> = Rc::new(RefCell::new(None));
     let nav_slot: Rc<RefCell<Option<Rc<ReaderNavBar>>>> = Rc::new(RefCell::new(None));
 
-{
-    let cb_back = on_back_to_shelf;
-    // let state_back = state.clone();
+    {
+        let cb_back = on_back_to_shelf;
 
-    layout.back_btn.connect_clicked(move |_| {
-        cb_back();
-    });
-}
+        layout.back_btn.connect_clicked(move |_| {
+            cb_back();
+        });
+    }
 
     {
         let sb_slot = sidebar_slot.clone();
@@ -102,6 +107,15 @@ where
                 p_box.remove(&child);
             }
 
+            let on_note_saved: Rc<dyn Fn()> = {
+                let sb_for_save = sb_slot.clone();
+                Rc::new(move || {
+                    if let Some(sb) = sb_for_save.borrow().as_ref() {
+                        sb.refresh_notes();
+                    }
+                })
+            };
+
             if let Some(page_paragraphs) = pages.get(pg_idx) {
                 if pg_idx == 0 && page_paragraphs.is_empty() {
                     let empty_lbl = gtk4::Label::builder()
@@ -122,6 +136,16 @@ where
                             .halign(gtk4::Align::Start)
                             .css_classes(vec!["body".to_string(), "reader-body-text".to_string()])
                             .build();
+
+                        attach_note_context_menu(
+                            &lbl,
+                            state_ref.book_id,
+                            ch_idx,
+                            pg_idx,
+                            state_ref.db_conn.clone(),
+                            on_note_saved.clone(),
+                        );
+
                         p_box.append(&lbl);
                     }
                 }
@@ -192,7 +216,31 @@ where
         })
     };
 
-    let reader_sidebar = Rc::new(ReaderSidebar::new(book, on_chapter_selected));
+    let on_jump_to_note = {
+        let state_ref = state.clone();
+        let render_cb = render_current_page.clone();
+
+        Rc::new(move |target_chapter: usize, target_page: usize| {
+            let max_chapter = state_ref.total_chapters.saturating_sub(1);
+            let clamped_chapter = if state_ref.total_chapters > 0 {
+                target_chapter.min(max_chapter)
+            } else {
+                0
+            };
+
+            *state_ref.current_chapter_idx.borrow_mut() = clamped_chapter;
+            *state_ref.current_page_idx.borrow_mut() = target_page;
+            render_cb();
+        })
+    };
+
+    let reader_sidebar = Rc::new(ReaderSidebar::new(
+        book,
+        book_id,
+        db_conn,
+        on_chapter_selected,
+        on_jump_to_note,
+    ));
     let sidebar_widget = reader_sidebar.widget.clone();
     *sidebar_slot.borrow_mut() = Some(reader_sidebar);
 

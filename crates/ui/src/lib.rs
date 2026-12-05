@@ -2,6 +2,7 @@ mod all_books_view;
 mod auth_view;
 mod pagination;
 pub mod reader_zone;
+pub mod notes;
 mod register_view;
 pub mod search;
 pub mod setting;

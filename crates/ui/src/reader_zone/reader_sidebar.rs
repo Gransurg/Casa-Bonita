@@ -4,8 +4,12 @@ use gtk4::{
     glib, Box, GestureClick, Label, Orientation, PolicyType, Revealer,
     RevealerTransitionType, ScrolledWindow, Separator, Stack, ToggleButton, Widget,
 };
+use rusqlite::Connection;
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
+
+use crate::notes::NotesTab;
 
 pub const SIDEBAR_TRANSITION_MS: u64 = 220;
 const READER_SIDEBAR_WIDTH: i32 = 210;
@@ -19,10 +23,17 @@ pub struct ReaderSidebar {
     pub widget: Widget,
     revealer: Revealer,
     highlight_chapter_fn: Rc<dyn Fn(usize)>,
+    refresh_notes_fn: Rc<dyn Fn()>,
 }
 
 impl ReaderSidebar {
-    pub fn new(book: &ParsedBook, on_chapter_selected: Rc<dyn Fn(usize)>) -> Self {
+    pub fn new(
+        book: &ParsedBook,
+        book_id: i64,
+        db_conn: Rc<RefCell<Connection>>,
+        on_chapter_selected: Rc<dyn Fn(usize)>,
+        on_jump_to_note: Rc<dyn Fn(usize, usize)>,
+    ) -> Self {
         let sidebar = Box::new(Orientation::Vertical, 0);
         sidebar.set_size_request(READER_SIDEBAR_WIDTH, -1);
         sidebar.set_width_request(READER_SIDEBAR_WIDTH);
@@ -55,7 +66,42 @@ impl ReaderSidebar {
 
         let (toc_widget, highlight_chapter_fn) = build_toc_tab(book, on_chapter_selected);
         stack.add_named(&toc_widget, Some("toc"));
-        stack.add_named(&build_notes_tab(), Some("notes"));
+
+        let chapter_titles: Rc<Vec<String>> = Rc::new(
+            book.chapters
+                .iter()
+                .enumerate()
+                .map(|(i, ch)| {
+                    if ch.title.trim().is_empty() {
+                        format!("Глава {}", i + 1)
+                    } else {
+                        ch.title.clone()
+                    }
+                })
+                .collect(),
+        );
+
+        let tab_notes_for_count = tab_notes.clone();
+        let on_count_changed: Rc<dyn Fn(usize)> = Rc::new(move |count: usize| {
+            if count > 0 {
+                tab_notes_for_count.set_label(&format!("Заметки · {}", count));
+            } else {
+                tab_notes_for_count.set_label("Заметки");
+            }
+        });
+
+        let notes_tab = NotesTab::new(
+            book_id,
+            chapter_titles,
+            db_conn,
+            on_jump_to_note,
+            on_count_changed,
+        );
+        stack.add_named(&notes_tab.widget, Some("notes"));
+
+        let refresh_notes_fn: Rc<dyn Fn()> = Rc::new(move || {
+            notes_tab.refresh();
+        });
 
         let stack_for_toc = stack.clone();
         tab_toc.connect_toggled(move |btn| {
@@ -110,6 +156,7 @@ impl ReaderSidebar {
             widget,
             revealer,
             highlight_chapter_fn,
+            refresh_notes_fn,
         }
     }
 
@@ -134,6 +181,10 @@ impl ReaderSidebar {
 
     pub fn highlight_chapter(&self, chapter_idx: usize) {
         (self.highlight_chapter_fn)(chapter_idx);
+    }
+
+    pub fn refresh_notes(&self) {
+        (self.refresh_notes_fn)();
     }
 }
 
@@ -204,27 +255,4 @@ fn build_toc_tab(
     };
 
     (scroll.upcast(), highlight_chapter)
-}
-
-fn build_notes_tab() -> Widget {
-    let scroll = ScrolledWindow::builder()
-        .hscrollbar_policy(PolicyType::Never)
-        .vexpand(true)
-        .build();
-
-    let list = Box::new(Orientation::Vertical, 10);
-    list.set_margin_start(12);
-    list.set_margin_end(12);
-    list.set_margin_top(14);
-    list.set_margin_bottom(12);
-
-    let empty_lbl = Label::builder()
-        .label("Здесь пока нет заметок")
-        .halign(gtk4::Align::Start)
-        .css_classes(vec!["dim-label".to_string(), "caption".to_string()])
-        .build();
-    list.append(&empty_lbl);
-
-    scroll.set_child(Some(&list));
-    scroll.upcast()
 }
