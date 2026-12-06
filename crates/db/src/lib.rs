@@ -5,6 +5,7 @@ pub mod repositories;
 pub use repositories::BookRepository;
 pub use repositories::progress_repo::ProgressRepository;
 pub use repositories::{AnnotationRecord, AnnotationRepository};
+pub use repositories::user_repo::{UserRecord, UserRepository};
 
 mod embedded {
     use refinery::embed_migrations;
