@@ -100,6 +100,7 @@ fn build_ui(app: &Application) {
     };
 
     let sidebar_container = gtk4::Box::new(Orientation::Vertical, 0);
+    sidebar_container.set_visible(true);
     root_box.append(&sidebar_container);
 
     let main_area = gtk4::Box::new(Orientation::Vertical, 0);
@@ -255,6 +256,7 @@ fn build_ui(app: &Application) {
         let update_sb_cell = update_sidebar_cell.clone();
 
         Rc::new(move |nav_id: &'static str| {
+            println!("NAV CLICKED: {nav_id}");
             match nav_id {
                 "home" | "recent" => {
                     *selected_idx.borrow_mut() = if nav_id == "recent" { 1 } else { 0 };
@@ -296,6 +298,8 @@ fn build_ui(app: &Application) {
         let selected_idx_ref = selected_sidebar_idx.clone();
 
         Rc::new(move || {
+            let was_visible = sidebar_box.is_visible();
+
             while let Some(child) = sidebar_box.first_child() {
                 sidebar_box.remove(&child);
             }
@@ -339,6 +343,8 @@ fn build_ui(app: &Application) {
                     nav_cb.clone(),
                 );
             }
+
+            sidebar_box.set_visible(was_visible);
         })
     };
 
@@ -351,12 +357,9 @@ fn build_ui(app: &Application) {
         let refresh_lib_fav = refresh_library.clone();
         let refresh_all_fav = refresh_all_books_cell.clone();
         let refresh_search_fav = refresh_search_cell.clone();
-        let stack_fav = views_stack.clone();
         let update_sb_fav = update_sidebar.clone();
 
         *toggle_favorite_handler.borrow_mut() = Some(Rc::new(move |book_id: i64| {
-            let current_child = stack_fav.visible_child_name();
-
             let mut new_state_int: i64 = 0;
             let mut found = false;
 
@@ -394,11 +397,6 @@ fn build_ui(app: &Application) {
                 refresh_fn();
             }
             update_sb_fav();
-
-            if let Some(name) = current_child {
-                stack_fav.set_visible_child_name("");
-                stack_fav.set_visible_child_name(&name);
-            }
         }));
     }
 
@@ -411,7 +409,6 @@ fn build_ui(app: &Application) {
     let books_for_del = books.clone();
     let window_for_del = window.clone();
     let refresh_library_for_del = refresh_library.clone();
-    let stack_for_del = views_stack.clone();
 
     let on_delete_book: Rc<dyn Fn(i64)> = {
         let window_for_del = window_for_del.clone();
@@ -420,7 +417,6 @@ fn build_ui(app: &Application) {
         let refresh_library_for_del = refresh_library_for_del.clone();
         let refresh_all_books_for_del = refresh_all_books_cell.clone();
         let refresh_search_for_del = refresh_search_cell.clone();
-        let stack_del = stack_for_del.clone();
         let update_sb_del = update_sidebar.clone();
 
         Rc::new(move |book_id: i64| {
@@ -430,7 +426,6 @@ fn build_ui(app: &Application) {
             let refresh_cell = refresh_library_for_del.clone();
             let refresh_all = refresh_all_books_for_del.clone();
             let refresh_search = refresh_search_for_del.clone();
-            let stack_inner = stack_del.clone();
             let update_sb_inner = update_sb_del.clone();
 
             let dialog = adw::AlertDialog::new(
@@ -445,8 +440,6 @@ fn build_ui(app: &Application) {
 
             dialog.connect_response(None, move |dlg, response| {
                 if response == "delete" {
-                    let current_child = stack_inner.visible_child_name();
-
                     let conn = db_conn_ref.borrow();
                     let _ = conn.execute(
                         "DELETE FROM books WHERE id = ?1",
@@ -470,11 +463,6 @@ fn build_ui(app: &Application) {
                     }
                     if let Some(refresh_fn) = refresh_search.borrow().as_ref() {
                         refresh_fn();
-                    }
-
-                    if let Some(name) = current_child {
-                        stack_inner.set_visible_child_name("");
-                        stack_inner.set_visible_child_name(&name);
                     }
                 }
                 dlg.close();
@@ -764,7 +752,6 @@ fn build_ui(app: &Application) {
         let ref_cell_for_add = refresh_library.clone();
         let refresh_all_for_add = refresh_all_books_cell.clone();
         let refresh_search_for_add = refresh_search_cell.clone();
-        let stack_for_add = views_stack.clone();
         let update_sb_add = update_sidebar.clone();
 
         let cb = add_callback_cell.clone();
@@ -777,8 +764,6 @@ fn build_ui(app: &Application) {
                         book.title,
                         book.chapters.len()
                     );
-
-                    let current_child = stack_for_add.visible_child_name();
 
                     let book_uuid = uuid::Uuid::new_v4().to_string();
                     let new_book_model = ebook_core::Book::new(
@@ -813,11 +798,6 @@ fn build_ui(app: &Application) {
                     if let Some(refresh_rc) = refresh_search_for_add.borrow().as_ref() {
                         refresh_rc();
                     }
-
-                    if let Some(name) = current_child {
-                        stack_for_add.set_visible_child_name("");
-                        stack_for_add.set_visible_child_name(&name);
-                    }
                 },
             )
         };
@@ -828,10 +808,11 @@ fn build_ui(app: &Application) {
 
     let _ = on_book_added;
     update_sidebar();
+    sidebar_container.set_visible(true);
 
     let conn_for_auth = db_conn.clone();
     let conn_for_reg = db_conn.clone();
-    
+
     let stack_for_auth_1 = views_stack.clone();
     let stack_for_auth_2 = views_stack.clone();
     let stack_for_auth_3 = views_stack.clone();
@@ -839,10 +820,10 @@ fn build_ui(app: &Application) {
     let stack_for_reg_1 = views_stack.clone();
     let stack_for_reg_2 = views_stack.clone();
     let stack_for_reg_3 = views_stack.clone();
-    
+
     let sidebar_for_auth = sidebar_container.clone();
     let sidebar_for_reg = sidebar_container.clone();
-    
+
     let refresh_lib_for_auth = refresh_library.clone();
     let refresh_lib_for_reg_guest = refresh_library.clone();
     let refresh_lib_for_auth_guest = refresh_library.clone();
@@ -965,8 +946,9 @@ fn create_header_bar(
 
     let sidebar_ref = sidebar.clone();
     toggle_sidebar_btn.connect_clicked(move |_| {
-        let is_visible = sidebar_ref.is_visible();
-        sidebar_ref.set_visible(!is_visible);
+        let next_visible = !sidebar_ref.is_visible();
+        println!("TOGGLE SIDEBAR CLICKED -> visible: {next_visible}");
+        sidebar_ref.set_visible(next_visible);
     });
     header_bar.pack_start(&toggle_sidebar_btn);
 
