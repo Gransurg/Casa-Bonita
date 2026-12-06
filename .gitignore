@@ -6,3 +6,4 @@
 .DS_Store
 *.fb2
 *.txt
+*.lock

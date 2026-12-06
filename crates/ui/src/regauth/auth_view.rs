@@ -4,13 +4,19 @@ use gtk4::{
 };
 use std::rc::Rc;
 
-pub fn create_auth_view<F1, F2>(on_go_register: F1, on_continue_guest: F2) -> Widget
+pub fn create_auth_view<FLogin, FReg, FGuest>(
+    on_login: FLogin,
+    on_go_register: FReg,
+    on_continue_guest: FGuest,
+) -> Widget
 where
-    F1: Fn() + 'static,
-    F2: Fn() + 'static,
+    FLogin: Fn(String, String) + 'static,
+    FReg: Fn() + 'static,
+    FGuest: Fn() + 'static,
 {
     let go_register = Rc::new(on_go_register);
     let continue_guest = Rc::new(on_continue_guest);
+    let cb_login = Rc::new(on_login);
 
     let scroll = ScrolledWindow::builder()
         .hscrollbar_policy(gtk4::PolicyType::Never)
@@ -26,7 +32,7 @@ where
     outer.set_halign(gtk4::Align::Center);
     outer.set_valign(gtk4::Align::Center);
 
-    // Левая колонка зелёная панель 
+    // Левая колонка — зелёная панель 
     outer.append(&build_promo_panel(
         "ВАШЕ ПРОСТРАНСТВО ДЛЯ ЧТЕНИЯ",
         "Ваши книги.\nВаш ритм.",
@@ -90,8 +96,14 @@ where
         .css_classes(vec!["auth-primary-btn".to_string()])
         .build();
 
-    let cb_guest_login = continue_guest.clone();
-    login_btn.connect_clicked(move |_| cb_guest_login());
+    let email_entry_clone = email_entry.clone();
+    let pass_entry_clone = pass_entry.clone();
+    let cb_login_inner = cb_login;
+    login_btn.connect_clicked(move |_| {
+        let email = email_entry_clone.text().to_string();
+        let password = pass_entry_clone.text().to_string();
+        cb_login_inner(email, password);
+    });
 
     // Разделитель «или»
     let or_row = Box::new(Orientation::Horizontal, 12);

@@ -1,21 +1,19 @@
 mod all_books_view;
-mod auth_view;
 mod pagination;
 pub mod reader_zone;
 pub mod notes;
-mod register_view;
 pub mod search;
 pub mod setting;
 mod sidebar;
 mod views;
+mod regauth;
 
 use adw::prelude::*;
 use adw::{Application, ApplicationWindow, HeaderBar};
-use auth_view::create_auth_view;
+use regauth::{create_auth_view, create_register_view};
 use ebook_parsers::BookParser;
 use gtk4::gdk::Display;
-use gtk4::{Button, CssProvider, Image, Orientation, Popover, SearchEntry, Stack, Widget};
-use register_view::create_register_view;
+use gtk4::{Button, CssProvider, Image, Label, Orientation, Popover, SearchEntry, Stack, Widget};
 use std::cell::RefCell;
 use std::rc::Rc;
 use views::create_library_view;
@@ -113,10 +111,9 @@ fn build_ui(app: &Application) {
     let refresh_reader_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> =
         Rc::new(RefCell::new(None));
     let search_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
-    let refresh_search_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> =
-        Rc::new(RefCell::new(None));
+    let refresh_search_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
 
-    let header_bar = create_header_bar(
+    let (header_bar, account_label) = create_header_bar(
         &window,
         &dynamic_css_provider,
         appearance_state.clone(),
@@ -832,33 +829,109 @@ fn build_ui(app: &Application) {
     let _ = on_book_added;
     update_sidebar();
 
-    let stack_for_reg = views_stack.clone();
-    let sidebar_for_guest_auth = sidebar_container.clone();
-    let ref_cell_for_guest_auth = refresh_library.clone();
+    let conn_for_auth = db_conn.clone();
+    let conn_for_reg = db_conn.clone();
+    
+    let stack_for_auth_1 = views_stack.clone();
+    let stack_for_auth_2 = views_stack.clone();
+    let stack_for_auth_3 = views_stack.clone();
+
+    let stack_for_reg_1 = views_stack.clone();
+    let stack_for_reg_2 = views_stack.clone();
+    let stack_for_reg_3 = views_stack.clone();
+    
+    let sidebar_for_auth = sidebar_container.clone();
+    let sidebar_for_reg = sidebar_container.clone();
+    
+    let refresh_lib_for_auth = refresh_library.clone();
+    let refresh_lib_for_reg_guest = refresh_library.clone();
+    let refresh_lib_for_auth_guest = refresh_library.clone();
+
+    let account_label_for_login = account_label.clone();
+    let account_label_for_guest_auth = account_label.clone();
+    let account_label_for_guest_reg = account_label.clone();
+
     let auth = create_auth_view(
-        move || {
-            stack_for_reg.set_visible_child_name("register");
+        move |email, password| {
+            let stack = stack_for_auth_1.clone();
+            let sb = sidebar_for_auth.clone();
+            let ref_lib = refresh_lib_for_auth.clone();
+            let lbl = account_label_for_login.clone();
+
+            crate::regauth::auth_controller::handle_login(
+                conn_for_auth.clone(),
+                email,
+                password,
+                move |username| {
+                    lbl.set_text(&username);
+                    sb.set_visible(true);
+                    if let Some(refresh_rc) = ref_lib.borrow().as_ref() {
+                        refresh_rc();
+                    }
+                    stack.set_visible_child_name("library");
+                },
+                |err| {
+                    eprintln!("Ошибка входа: {err}");
+                },
+            );
         },
-        move || {
-            sidebar_for_guest_auth.set_visible(true);
-            if let Some(refresh_rc) = ref_cell_for_guest_auth.borrow().as_ref() {
-                refresh_rc();
+        {
+            let stack = stack_for_auth_2.clone();
+            move || {
+                stack.set_visible_child_name("register");
+            }
+        },
+        {
+            let stack = stack_for_auth_3.clone();
+            let sb = sidebar_container.clone();
+            let ref_lib = refresh_lib_for_auth_guest.clone();
+            let lbl = account_label_for_guest_auth.clone();
+            move || {
+                lbl.set_text("Гость");
+                sb.set_visible(true);
+                if let Some(refresh_rc) = ref_lib.borrow().as_ref() {
+                    refresh_rc();
+                }
+                stack.set_visible_child_name("library");
             }
         },
     );
     views_stack.add_named(&auth, Some("auth"));
 
-    let stack_for_login = views_stack.clone();
-    let sidebar_for_guest_reg = sidebar_container.clone();
-    let ref_cell_for_guest_reg = refresh_library.clone();
     let register = create_register_view(
-        move || {
-            stack_for_login.set_visible_child_name("auth");
+        move |name, email, password| {
+            let stack = stack_for_reg_1.clone();
+            crate::regauth::auth_controller::handle_register(
+                conn_for_reg.clone(),
+                name,
+                email,
+                password,
+                move || {
+                    stack.set_visible_child_name("auth");
+                },
+                |err| {
+                    eprintln!("Ошибка регистрации: {err}");
+                },
+            );
         },
-        move || {
-            sidebar_for_guest_reg.set_visible(true);
-            if let Some(refresh_rc) = ref_cell_for_guest_reg.borrow().as_ref() {
-                refresh_rc();
+        {
+            let stack = stack_for_reg_2.clone();
+            move || {
+                stack.set_visible_child_name("auth");
+            }
+        },
+        {
+            let stack = stack_for_reg_3.clone();
+            let sb = sidebar_for_reg.clone();
+            let ref_lib = refresh_lib_for_reg_guest.clone();
+            let lbl = account_label_for_guest_reg.clone();
+            move || {
+                lbl.set_text("Гость");
+                sb.set_visible(true);
+                if let Some(refresh_rc) = ref_lib.borrow().as_ref() {
+                    refresh_rc();
+                }
+                stack.set_visible_child_name("library");
             }
         },
     );
@@ -882,7 +955,7 @@ fn create_header_bar(
     refresh_reader_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     search_query: Rc<RefCell<String>>,
     refresh_search_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
-) -> HeaderBar {
+) -> (HeaderBar, Label) {
     let header_bar = HeaderBar::new();
 
     let toggle_sidebar_btn = Button::builder()
@@ -897,11 +970,19 @@ fn create_header_bar(
     });
     header_bar.pack_start(&toggle_sidebar_btn);
 
+    let account_box = gtk4::Box::new(Orientation::Horizontal, 6);
+    let account_icon = Image::from_icon_name("avatar-default-symbolic");
+    let account_label = Label::new(Some("Гость"));
+    account_label.add_css_class("caption");
+
+    account_box.append(&account_icon);
+    account_box.append(&account_label);
+
     let account_btn = Button::builder()
         .tooltip_text("Аккаунт")
-        .css_classes(vec!["flat".to_string(), "circular".to_string()])
+        .css_classes(vec!["flat".to_string()])
+        .child(&account_box)
         .build();
-    account_btn.set_child(Some(&Image::from_icon_name("avatar-default-symbolic")));
 
     let stack_ref = views_stack.clone();
     let sidebar_box_ref = sidebar_container.clone();
@@ -1017,5 +1098,5 @@ fn create_header_bar(
     header_bar.pack_end(&bookmarks_btn);
     header_bar.pack_end(&search_btn);
 
-    header_bar
+    (header_bar, account_label)
 }

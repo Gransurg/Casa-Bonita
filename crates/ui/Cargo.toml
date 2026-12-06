@@ -7,6 +7,7 @@ edition = "2021"
 ebook-core = { path = "../core" }
 ebook-db = { path = "../db" }
 ebook-parsers = { path = "../parsers" }
+bcrypt = { workspace = true }
 anyhow.workspace = true
 gtk4 = { version = "0.9", features = ["v4_14"] }
 glib = "0.9"

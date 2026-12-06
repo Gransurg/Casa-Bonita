@@ -1,15 +1,21 @@
-use crate::auth_view::build_promo_panel;
+use super::auth_view::build_promo_panel;
 use adw::prelude::*;
 use gtk4::{Box, Button, Entry, Label, Orientation, PasswordEntry, ScrolledWindow, Widget};
 use std::rc::Rc;
 
-pub fn create_register_view<F1, F2>(on_go_login: F1, on_continue_guest: F2) -> Widget
+pub fn create_register_view<FReg, FLogin, FGuest>(
+    on_register: FReg,
+    on_go_login: FLogin,
+    on_continue_guest: FGuest,
+) -> Widget
 where
-    F1: Fn() + 'static,
-    F2: Fn() + 'static,
+    FReg: Fn(String, String, String) + 'static,
+    FLogin: Fn() + 'static,
+    FGuest: Fn() + 'static,
 {
     let go_login = Rc::new(on_go_login);
     let continue_guest = Rc::new(on_continue_guest);
+    let cb_register = Rc::new(on_register);
 
     let scroll = ScrolledWindow::builder()
         .hscrollbar_policy(gtk4::PolicyType::Never)
@@ -24,8 +30,7 @@ where
     outer.set_margin_bottom(24);
     outer.set_halign(gtk4::Align::Center);
     outer.set_valign(gtk4::Align::Center);
-
-    // Левая колонка в том же стиле 
+ 
     outer.append(&build_promo_panel(
         "НОВЫЙ ЧИТАТЕЛЬ",
         "Своя полка.\nБез лишнего.",
@@ -34,7 +39,6 @@ where
         "Аккаунт можно создать за пару секунд.",
     ));
 
-    // Правая колонка: форма регистрации 
     let right_col = Box::new(Orientation::Vertical, 14);
     right_col.set_size_request(380, -1);
     right_col.set_valign(gtk4::Align::Center);
@@ -91,8 +95,17 @@ where
         .margin_top(6)
         .css_classes(vec!["auth-primary-btn".to_string()])
         .build();
-    let cb_done = continue_guest.clone();
-    submit_btn.connect_clicked(move |_| cb_done());
+
+    let name_entry_clone = name_entry.clone();
+    let email_entry_clone = email_entry.clone();
+    let pass_entry_clone = pass_entry.clone();
+    let cb_reg_inner = cb_register;
+    submit_btn.connect_clicked(move |_| {
+        let name = name_entry_clone.text().to_string();
+        let email = email_entry_clone.text().to_string();
+        let password = pass_entry_clone.text().to_string();
+        cb_reg_inner(name, email, password);
+    });
 
     let guest_btn = Button::builder()
         .label("Продолжить без аккаунта")
