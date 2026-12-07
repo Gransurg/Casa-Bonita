@@ -426,3 +426,67 @@ window.app-theme-dark headerbar {
     border-radius: 4px;
     transition: background-color 300ms ease;
 }
+
+/* Нижний прогресс-бар читалки на всю ширину */
+progressbar.reader-bottom-progress trough {
+    min-height: 2px;
+    border-radius: 0;
+    background-color: #E2E6DE;
+}
+
+progressbar.reader-bottom-progress progress {
+    min-height: 2px;
+    border-radius: 0;
+    background-color: #435D4E;
+}
+
+/* Кнопки стрелок по бокам счётчика страниц */
+button.reader-arrow-btn {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    border-radius: 8px;
+    background-color: transparent;
+    border: 1px solid #E1E4DC;
+    color: #4A554E;
+}
+
+button.reader-arrow-btn:hover {
+    background-color: #EEF1EA;
+}
+
+button.reader-arrow-btn:disabled {
+    opacity: 0.35;
+}
+
+.reader-page-counter {
+    font-size: 13px;
+    color: #555E58;
+}
+
+.reader-meta-text {
+    font-size: 12px;
+    color: #777E79;
+}
+
+.reader-kicker {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: #8A8E86;
+}
+
+.reader-chapter-divider {
+    background-color: #435D4E;
+    border-radius: 2px;
+}
+
+button.reader-chapter-bookmark-btn {
+    min-width: 32px;
+    min-height: 32px;
+    color: #6B786F;
+}
+
+button.reader-chapter-bookmark-btn:hover {
+    color: #435D4E;
+    background-color: alpha(#435D4E, 0.08);
+}

@@ -1,4 +1,5 @@
 use adw::prelude::*;
+use ebook_db::AnnotationRepository;
 use ebook_parsers::ParsedBook;
 use gtk4::{glib, Box, Widget};
 use std::cell::RefCell;
@@ -67,6 +68,42 @@ where
             *current_pages.borrow_mut() = computed_pages;
             *loaded_chapter_idx.borrow_mut() = Some(ch);
         }
+    }
+
+    {
+        let state_for_bm = state.clone();
+        let db_for_bm = db_conn.clone();
+        let sb_for_bm = sidebar_slot.clone();
+        let ch_list_for_bm = chapters_ref.clone();
+
+        layout.chapter_bookmark_btn.connect_clicked(move |_| {
+            let ch_idx = *state_for_bm.current_chapter_idx.borrow();
+            let pg_idx = *state_for_bm.current_page_idx.borrow();
+            let ch_title = ch_list_for_bm
+                .get(ch_idx)
+                .map(|c| c.title.trim())
+                .filter(|t| !t.is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("Глава {}", ch_idx + 1));
+
+            let bookmark_label = format!("Закладка · {} (стр. {})", ch_title, pg_idx + 1);
+
+            {
+                let conn = db_for_bm.borrow();
+                let _ = AnnotationRepository::insert_note(
+                    &conn,
+                    state_for_bm.book_id,
+                    ch_idx,
+                    pg_idx,
+                    None,
+                    Some(&bookmark_label),
+                );
+            }
+
+            if let Some(sb) = sb_for_bm.borrow().as_ref() {
+                sb.refresh_notes();
+            }
+        });
     }
 
     let render_current_page = {
@@ -201,14 +238,14 @@ where
             }
 
             let remaining_minutes = estimate_remaining_minutes(&pages, pg_idx);
+            let progress_percentage = state_ref.compute_percentage(total_pages);
 
             if let Some(nav) = nav_s.borrow().as_ref() {
                 nav.update(
                     pg_idx,
                     total_pages,
-                    ch_idx,
-                    state_ref.total_chapters,
                     remaining_minutes,
+                    progress_percentage,
                 );
                 nav.reset_scroll_and_show(&scroll_ref);
             }
@@ -346,3 +383,4 @@ where
 
     (layout.root.upcast(), refresh_cb, on_jump_to_note)
 }
+

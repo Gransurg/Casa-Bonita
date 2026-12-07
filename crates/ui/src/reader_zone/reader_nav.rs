@@ -1,7 +1,7 @@
 use adw::prelude::*;
 use gtk4::{
-    glib, Box, Button, Label, Orientation, Revealer, RevealerTransitionType, ScrolledWindow,
-    Widget,
+    glib, Box, Button, Label, Orientation, ProgressBar, Revealer, RevealerTransitionType,
+    ScrolledWindow, Widget,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -12,6 +12,9 @@ const SCROLL_IDLE_HIDE_MS: u64 = 250;
 pub struct ReaderNavBar {
     pub widget: Widget,
     revealer: Revealer,
+    progress_bar: ProgressBar,
+    book_progress_lbl: Label,
+    chapter_time_lbl: Label,
     prev_btn: Button,
     next_btn: Button,
     counter_lbl: Label,
@@ -24,37 +27,81 @@ impl ReaderNavBar {
         on_prev_page: Rc<dyn Fn()>,
         on_next_page: Rc<dyn Fn()>,
     ) -> Self {
+        let footer_container = Box::new(Orientation::Vertical, 0);
+        footer_container.set_hexpand(true);
+
+        let progress_bar = ProgressBar::new();
+        progress_bar.set_hexpand(true);
+        progress_bar.add_css_class("reader-bottom-progress");
+        footer_container.append(&progress_bar);
+
         let nav_bar = Box::new(Orientation::Horizontal, 16);
         nav_bar.set_margin_start(24);
         nav_bar.set_margin_end(24);
-        nav_bar.set_margin_top(8);
+        nav_bar.set_margin_top(10);
         nav_bar.set_margin_bottom(14);
         nav_bar.set_halign(gtk4::Align::Fill);
 
+        let left_box = Box::new(Orientation::Horizontal, 18);
+        left_box.set_valign(gtk4::Align::Center);
+        left_box.set_hexpand(true);
+        left_box.set_halign(gtk4::Align::Start);
+
+        let book_progress_lbl = Label::builder()
+            .label("0% книги")
+            .css_classes(vec!["caption".to_string(), "reader-meta-text".to_string()])
+            .build();
+
+        let chapter_time_lbl = Label::builder()
+            .css_classes(vec![
+                "caption".to_string(),
+                "dim-label".to_string(),
+                "reader-meta-text".to_string(),
+            ])
+            .build();
+
+        left_box.append(&book_progress_lbl);
+        left_box.append(&chapter_time_lbl);
+
+        let center_box = Box::new(Orientation::Horizontal, 10);
+        center_box.set_valign(gtk4::Align::Center);
+        center_box.set_halign(gtk4::Align::Center);
+
         let prev_btn = Button::builder()
-            .label("← Предыдущая")
-            .css_classes(vec!["pill".to_string()])
+            .icon_name("go-previous-symbolic")
+            .tooltip_text("Предыдущая страница")
+            .css_classes(vec!["reader-arrow-btn".to_string()])
             .build();
 
         let counter_lbl = Label::builder()
-            .hexpand(true)
+            .label("1 / 1")
+            .width_chars(7)
             .halign(gtk4::Align::Center)
-            .css_classes(vec!["caption".to_string(), "dim-label".to_string()])
+            .css_classes(vec!["caption".to_string(), "reader-page-counter".to_string()])
             .build();
 
         let next_btn = Button::builder()
-            .label("Следующая →")
-            .css_classes(vec!["pill".to_string()])
+            .icon_name("go-next-symbolic")
+            .tooltip_text("Следующая страница")
+            .css_classes(vec!["reader-arrow-btn".to_string()])
             .build();
 
-        nav_bar.append(&prev_btn);
-        nav_bar.append(&counter_lbl);
-        nav_bar.append(&next_btn);
+        center_box.append(&prev_btn);
+        center_box.append(&counter_lbl);
+        center_box.append(&next_btn);
+
+        let right_spacer = Box::new(Orientation::Horizontal, 0);
+        right_spacer.set_hexpand(true);
+
+        nav_bar.append(&left_box);
+        nav_bar.append(&center_box);
+        nav_bar.append(&right_spacer);
+        footer_container.append(&nav_bar);
 
         let revealer = Revealer::builder()
             .transition_type(RevealerTransitionType::SlideUp)
             .transition_duration(180)
-            .child(&nav_bar)
+            .child(&footer_container)
             .reveal_child(true)
             .build();
 
@@ -101,6 +148,9 @@ impl ReaderNavBar {
         Self {
             widget,
             revealer,
+            progress_bar,
+            book_progress_lbl,
+            chapter_time_lbl,
             prev_btn,
             next_btn,
             counter_lbl,
@@ -112,38 +162,28 @@ impl ReaderNavBar {
         &self,
         page_idx: usize,
         total_pages: usize,
-        chapter_idx: usize,
-        total_chapters: usize,
         remaining_minutes: usize,
+        progress_percentage: f64,
     ) {
         self.prev_btn.set_sensitive(page_idx > 0);
         self.next_btn.set_sensitive(page_idx + 1 < total_pages);
 
-        let time_part = if remaining_minutes == 0 {
-            String::new()
-        } else if remaining_minutes == 1 {
-            " · ~1 мин до конца главы".to_string()
-        } else {
-            format!(" · ~{} мин до конца главы", remaining_minutes)
-        };
+        let clamped_pct = progress_percentage.clamp(0.0, 100.0);
+        self.progress_bar.set_fraction(clamped_pct / 100.0);
+        self.book_progress_lbl
+            .set_label(&format!("{}% книги", clamped_pct.round() as usize));
 
-        if total_chapters > 0 {
-            self.counter_lbl.set_label(&format!(
-                "Стр. {} из {} · Глава {} из {}{}",
-                page_idx + 1,
-                total_pages,
-                chapter_idx + 1,
-                total_chapters,
-                time_part
-            ));
+        if remaining_minutes == 0 {
+            self.chapter_time_lbl.set_label("");
+            self.chapter_time_lbl.set_visible(false);
         } else {
-            self.counter_lbl.set_label(&format!(
-                "Стр. {} из {}{}",
-                page_idx + 1,
-                total_pages,
-                time_part
-            ));
+            self.chapter_time_lbl.set_visible(true);
+            self.chapter_time_lbl
+                .set_label(&format!("До конца главы ~{} мин", remaining_minutes));
         }
+
+        self.counter_lbl
+            .set_label(&format!("{} / {}", page_idx + 1, total_pages));
     }
 
     pub fn reset_scroll_and_show(&self, scroll: &ScrolledWindow) {

@@ -56,14 +56,12 @@ impl ReaderState {
         }
     }
 
-    pub fn save(&self, total_pages: usize) {
+    pub fn compute_percentage(&self, total_pages: usize) -> f64 {
         let ch = *self.current_chapter_idx.borrow();
         let pg = *self.current_page_idx.borrow();
-        let pos_str = format!("{}:{}", ch, pg);
-
         let pages_len = total_pages.max(1);
 
-        let percentage = if self.is_txt {
+        if self.is_txt {
             if pages_len <= 1 {
                 0.0
             } else {
@@ -74,7 +72,14 @@ impl ReaderState {
             let chapter_fraction = ch as f64 / total_ch as f64;
             let page_fraction = ((pg as f64 + 1.0) / (pages_len as f64)) / total_ch as f64;
             ((chapter_fraction + page_fraction) * 100.0).clamp(0.0, 100.0)
-        };
+        }
+    }
+
+    pub fn save(&self, total_pages: usize) {
+        let ch = *self.current_chapter_idx.borrow();
+        let pg = *self.current_page_idx.borrow();
+        let pos_str = format!("{}:{}", ch, pg);
+        let percentage = self.compute_percentage(total_pages);
 
         let conn = self.db_conn.borrow();
         let _ = ebook_db::ProgressRepository::save_progress(
