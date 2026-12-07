@@ -21,6 +21,30 @@ pub fn config_file_path() -> Option<PathBuf> {
     )
 }
 
+pub fn session_file_path() -> Option<PathBuf> {
+    config_file_path().map(|p| p.with_file_name("session.conf"))
+}
+
+pub fn load_session() -> Option<String> {
+    let path = session_file_path()?;
+    let content = fs::read_to_string(path).ok()?;
+    let email = content.trim().to_string();
+    if email.is_empty() || email == "guest" {
+        None
+    } else {
+        Some(email)
+    }
+}
+
+pub fn save_session(email: &str) {
+    if let Some(path) = session_file_path() {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = fs::write(path, email);
+    }
+}
+
 pub fn load_appearance_settings() -> AppearanceSettings {
     let Some(path) = config_file_path() else {
         return AppearanceSettings::default();
