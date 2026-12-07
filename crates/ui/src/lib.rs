@@ -812,7 +812,7 @@ fn build_ui(app: &Application) {
 
     let conn_for_auth = db_conn.clone();
     let conn_for_reg = db_conn.clone();
-
+    
     let stack_for_auth_1 = views_stack.clone();
     let stack_for_auth_2 = views_stack.clone();
     let stack_for_auth_3 = views_stack.clone();
@@ -820,10 +820,10 @@ fn build_ui(app: &Application) {
     let stack_for_reg_1 = views_stack.clone();
     let stack_for_reg_2 = views_stack.clone();
     let stack_for_reg_3 = views_stack.clone();
-
+    
     let sidebar_for_auth = sidebar_container.clone();
     let sidebar_for_reg = sidebar_container.clone();
-
+    
     let refresh_lib_for_auth = refresh_library.clone();
     let refresh_lib_for_reg_guest = refresh_library.clone();
     let refresh_lib_for_auth_guest = refresh_library.clone();
@@ -832,12 +832,16 @@ fn build_ui(app: &Application) {
     let account_label_for_guest_auth = account_label.clone();
     let account_label_for_guest_reg = account_label.clone();
 
+    let window_for_auth_err = window.clone();
+    let window_for_reg_err = window.clone();
+
     let auth = create_auth_view(
         move |email, password| {
             let stack = stack_for_auth_1.clone();
             let sb = sidebar_for_auth.clone();
             let ref_lib = refresh_lib_for_auth.clone();
             let lbl = account_label_for_login.clone();
+            let win = window_for_auth_err.clone();
 
             crate::regauth::auth_controller::handle_login(
                 conn_for_auth.clone(),
@@ -851,8 +855,14 @@ fn build_ui(app: &Application) {
                     }
                     stack.set_visible_child_name("library");
                 },
-                |err| {
-                    eprintln!("Ошибка входа: {err}");
+                move |err| {
+                    let dialog = adw::AlertDialog::new(
+                        Some("Ошибка входа"),
+                        Some(err),
+                    );
+                    dialog.add_response("ok", "OK");
+                    dialog.set_default_response(Some("ok"));
+                    dialog.present(Some(&win));
                 },
             );
         },
@@ -882,6 +892,8 @@ fn build_ui(app: &Application) {
     let register = create_register_view(
         move |name, email, password| {
             let stack = stack_for_reg_1.clone();
+            let win = window_for_reg_err.clone();
+
             crate::regauth::auth_controller::handle_register(
                 conn_for_reg.clone(),
                 name,
@@ -890,8 +902,14 @@ fn build_ui(app: &Application) {
                 move || {
                     stack.set_visible_child_name("auth");
                 },
-                |err| {
-                    eprintln!("Ошибка регистрации: {err}");
+                move |err| {
+                    let dialog = adw::AlertDialog::new(
+                        Some("Ошибка регистрации"),
+                        Some(err),
+                    );
+                    dialog.add_response("ok", "OK");
+                    dialog.set_default_response(Some("ok"));
+                    dialog.present(Some(&win));
                 },
             );
         },
