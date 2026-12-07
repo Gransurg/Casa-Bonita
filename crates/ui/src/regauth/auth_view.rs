@@ -77,12 +77,12 @@ where
         .hexpand(true)
         .css_classes(vec!["caption".to_string()])
         .build();
-    let forgot_btn = Button::builder()
-        .label("Забыли пароль?")
-        .css_classes(vec!["flat".to_string(), "caption".to_string(), "auth-link-btn".to_string()])
-        .build();
+    // let forgot_btn = Button::builder()
+    //     .label("Забыли пароль?")
+    //     .css_classes(vec!["flat".to_string(), "caption".to_string(), "auth-link-btn".to_string()])
+    //     .build();
     pass_header.append(&pass_lbl);
-    pass_header.append(&forgot_btn);
+    // pass_header.append(&forgot_btn);
 
     let pass_entry = PasswordEntry::builder()
         .placeholder_text("••••••••••••")
