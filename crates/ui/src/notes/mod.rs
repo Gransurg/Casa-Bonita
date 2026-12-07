@@ -1,4 +1,5 @@
 pub mod card;
+pub mod header_bookmarks;
 
 use adw::prelude::*;
 use ebook_db::{AnnotationRecord, AnnotationRepository};
@@ -9,6 +10,7 @@ use gtk4::{
 use rusqlite::Connection;
 use std::cell::RefCell;
 use std::rc::Rc;
+pub use header_bookmarks::create_header_bookmarks_popover;
 
 use card::build_note_card;
 

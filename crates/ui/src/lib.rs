@@ -118,10 +118,12 @@ fn build_ui(app: &Application) {
 
     let refresh_reader_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> =
         Rc::new(RefCell::new(None));
+    let active_reader_jump: Rc<RefCell<Option<(i64, Rc<dyn Fn(usize, usize, Option<String>)>)>>> =
+        Rc::new(RefCell::new(None));
     let search_query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
     let refresh_search_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
 
-    let (header_bar, account_label) = create_header_bar(
+    let (header_bar, account_label, bookmarks_btn) = create_header_bar(
         &window,
         &dynamic_css_provider,
         appearance_state.clone(),
@@ -561,6 +563,7 @@ fn build_ui(app: &Application) {
     };
 
     let appearance_for_open = appearance_state.clone();
+    let active_jump_for_open = active_reader_jump.clone();
     {
         let stack_for_reader = views_stack.clone();
         let sidebar_for_reader = sidebar_container.clone();
@@ -569,6 +572,7 @@ fn build_ui(app: &Application) {
         let db_conn_for_open = db_conn.clone();
         let update_sb_reader = update_sidebar.clone();
         let refresh_reader_for_open = refresh_reader_cell.clone();
+        let active_jump_cell = active_jump_for_open.clone();
 
         *open_book_handler.borrow_mut() = Some(Rc::new(move |book_index: usize| {
             let b_list = books_for_reader.borrow();
@@ -580,8 +584,10 @@ fn build_ui(app: &Application) {
 
                 let cell_for_set = refresh_reader_for_open.clone();
                 let cell_for_back = refresh_reader_for_open.clone();
+                let jump_cell_set = active_jump_cell.clone();
+                let jump_cell_back = active_jump_cell.clone();
 
-                let (reader, refresh_cb) = reader_zone::create_reader_view(
+                let (reader, refresh_cb, jump_cb) = reader_zone::create_reader_view(
                     book,
                     *book_id,
                     db_conn_reader,
@@ -593,10 +599,12 @@ fn build_ui(app: &Application) {
                             refresh_rc();
                         }
                         *cell_for_back.borrow_mut() = None;
+                        *jump_cell_back.borrow_mut() = None;
                     },
                 );
 
                 *cell_for_set.borrow_mut() = Some(refresh_cb);
+                *jump_cell_set.borrow_mut() = Some((*book_id, jump_cb));
 
                 if let Some(old_reader) = stack_for_reader.child_by_name("reader") {
                     stack_for_reader.remove(&old_reader);
@@ -608,6 +616,38 @@ fn build_ui(app: &Application) {
             }
         }));
     }
+
+    let bookmarks_popover = crate::notes::create_header_bookmarks_popover(
+        &bookmarks_btn,
+        db_conn.clone(),
+        books.clone(),
+        {
+            let get_cb = get_open_cb.clone();
+            let books_ref = books.clone();
+            let jump_cell = active_reader_jump.clone();
+            let stack_ref = views_stack.clone();
+
+            move |book_idx, chapter_idx, page_idx, highlight_text| {
+                let target_book_id = books_ref.borrow().get(book_idx).map(|(id, _, _)| *id);
+                let already_opened = jump_cell
+                    .borrow()
+                    .as_ref()
+                    .map(|(opened_id, _)| Some(*opened_id) == target_book_id)
+                    .unwrap_or(false);
+
+                if !already_opened {
+                    (get_cb())(book_idx);
+                } else {
+                    stack_ref.set_visible_child_name("reader");
+                }
+
+                if let Some((_, jump_fn)) = jump_cell.borrow().as_ref() {
+                    jump_fn(chapter_idx, page_idx, highlight_text);
+                }
+            }
+        },
+    );
+    let _ = bookmarks_popover;
 
     refresh_library_fn(get_open_cb());
 
@@ -998,7 +1038,7 @@ fn create_header_bar(
     search_query: Rc<RefCell<String>>,
     refresh_search_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     initial_display_name: &str,
-) -> (HeaderBar, Label) {
+) -> (HeaderBar, Label, Button) {
     let header_bar = HeaderBar::new();
 
     let toggle_sidebar_btn = Button::builder()
@@ -1142,5 +1182,6 @@ fn create_header_bar(
     header_bar.pack_end(&bookmarks_btn);
     header_bar.pack_end(&search_btn);
 
-    (header_bar, account_label)
+    (header_bar, account_label, bookmarks_btn)
 }
+

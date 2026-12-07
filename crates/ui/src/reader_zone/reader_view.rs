@@ -21,7 +21,7 @@ pub fn create_reader_view<F>(
     db_conn: Rc<RefCell<rusqlite::Connection>>,
     appearance: Rc<RefCell<AppearanceSettings>>,
     on_back_to_shelf: F,
-) -> (Widget, Rc<dyn Fn()>)
+) -> (Widget, Rc<dyn Fn()>, Rc<dyn Fn(usize, usize, Option<String>)>)
 where
     F: Fn() + 'static + Clone,
 {
@@ -216,25 +216,30 @@ where
             if let Some(target_lbl) = matched_label {
                 let scroll_for_idle = scroll_ref.clone();
                 let box_for_idle = p_box.clone();
-                
+
                 glib::idle_add_local_once(move || {
                     let scroll_clone = scroll_for_idle.clone();
                     let box_clone = box_for_idle.clone();
                     let lbl_clone = target_lbl.clone();
 
                     glib::idle_add_local_once(move || {
-                        if lbl_clone.root().is_some() && box_clone.root().is_some() && lbl_clone.is_realized() {
-                        let point = gtk4::graphene::Point::new(0.0, 0.0);
-                        if let Some(transformed_point) = lbl_clone.compute_point(&box_clone, &point) {
-                            let y = transformed_point.y() as f64;
-                            let adj = scroll_clone.vadjustment();
-                            let max_val = (adj.upper() - adj.page_size()).max(adj.lower());
-                            let desired = (y - adj.page_size() * 0.25)
-                                .max(adj.lower())
-                                .min(max_val);
-                            adj.set_value(desired);
+                        if lbl_clone.root().is_some()
+                            && box_clone.root().is_some()
+                            && lbl_clone.is_realized()
+                        {
+                            let point = gtk4::graphene::Point::new(0.0, 0.0);
+                            if let Some(transformed_point) =
+                                lbl_clone.compute_point(&box_clone, &point)
+                            {
+                                let y = transformed_point.y() as f64;
+                                let adj = scroll_clone.vadjustment();
+                                let max_val = (adj.upper() - adj.page_size()).max(adj.lower());
+                                let desired = (y - adj.page_size() * 0.25)
+                                    .max(adj.lower())
+                                    .min(max_val);
+                                adj.set_value(desired);
+                            }
                         }
-                    }
                     });
                 });
             }
@@ -321,7 +326,7 @@ where
         book_id,
         db_conn,
         on_chapter_selected,
-        on_jump_to_note,
+        on_jump_to_note.clone(),
     ));
     let sidebar_widget = reader_sidebar.widget.clone();
     *sidebar_slot.borrow_mut() = Some(reader_sidebar);
@@ -339,5 +344,5 @@ where
         })
     };
 
-    (layout.root.upcast(), refresh_cb)
+    (layout.root.upcast(), refresh_cb, on_jump_to_note)
 }
