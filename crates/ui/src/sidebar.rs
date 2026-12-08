@@ -5,6 +5,150 @@ use gtk4::{Button, Image, Label, ListBox, Orientation, PolicyType, ScrolledWindo
 use std::rc::Rc;
 
 const MAIN_SIDEBAR_WIDTH: i32 = 210;
+const SIDEBAR_RECENT_LIMIT: usize = 3;
+
+const RECENT_BADGE_COLORS: [&str; 3] = [
+    "#3b5249",
+    "#b86b4b",
+    "#5b6d8a",
+];
+
+#[derive(Clone)]
+pub struct SidebarRecentBook {
+    pub book_idx: usize,
+    pub title: String,
+    pub author: String,
+    pub cover_bytes: Option<Vec<u8>>,
+}
+
+fn attach_css(css: &str) {
+    let provider = gtk4::CssProvider::new();
+    provider.load_from_string(css);
+    if let Some(display) = gtk4::gdk::Display::default() {
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+fn build_cover_widget(idx: usize, cover_bytes: Option<&[u8]>) -> Widget {
+    let badge_color = RECENT_BADGE_COLORS[idx % RECENT_BADGE_COLORS.len()];
+    let class_name = format!("recent-cover-{idx}");
+    attach_css(&format!(
+        ".{class_name} {{ background-color: {badge_color}; border-radius: 6px; min-width: 28px; min-height: 38px; }}"
+    ));
+
+    if let Some(bytes) = cover_bytes {
+        if !bytes.is_empty() {
+            let glib_bytes = gtk4::glib::Bytes::from(bytes);
+            if let Ok(texture) = gtk4::gdk::Texture::from_bytes(&glib_bytes) {
+                let frame = gtk4::Box::new(Orientation::Horizontal, 0);
+                frame.set_size_request(28, 38);
+                frame.set_halign(gtk4::Align::Start);
+                frame.set_valign(gtk4::Align::Center);
+                frame.set_overflow(gtk4::Overflow::Hidden);
+                frame.add_css_class(&class_name);
+
+                let picture = gtk4::Picture::for_paintable(&texture);
+                picture.set_size_request(28, 38);
+                picture.set_content_fit(gtk4::ContentFit::Cover);
+                picture.set_can_shrink(true);
+
+                frame.append(&picture);
+                return frame.upcast();
+            }
+        }
+    }
+
+    let badge = gtk4::Box::new(Orientation::Horizontal, 0);
+    badge.set_size_request(28, 38);
+    badge.set_valign(gtk4::Align::Center);
+    badge.set_halign(gtk4::Align::Start);
+    badge.add_css_class(&class_name);
+
+    let dot = Label::builder()
+        .label("·")
+        .halign(gtk4::Align::Center)
+        .valign(gtk4::Align::Center)
+        .hexpand(true)
+        .vexpand(true)
+        .css_classes(vec!["recent-book-dot".to_string()])
+        .build();
+    attach_css(".recent-book-dot { color: rgba(255, 255, 255, 0.85); font-size: 16px; font-weight: bold; }");
+    badge.append(&dot);
+
+    badge.upcast()
+}
+
+fn build_recent_section(
+    recent_books: &[SidebarRecentBook],
+    on_open_recent: Rc<dyn Fn(usize)>,
+) -> gtk4::Box {
+    let section_box = gtk4::Box::new(Orientation::Vertical, 8);
+    section_box.set_margin_top(4);
+
+    let header_label = Label::builder()
+        .label("НЕДАВНО ОТКРЫТЫЕ")
+        .halign(gtk4::Align::Start)
+        .css_classes(vec!["dim-label".to_string(), "caption".to_string()])
+        .build();
+    section_box.append(&header_label);
+
+    let items_box = gtk4::Box::new(Orientation::Vertical, 6);
+
+    for (idx, item) in recent_books.iter().take(SIDEBAR_RECENT_LIMIT).enumerate() {
+        let row_box = gtk4::Box::new(Orientation::Horizontal, 10);
+        row_box.set_margin_top(2);
+        row_box.set_margin_bottom(2);
+
+        let cover_widget = build_cover_widget(idx, item.cover_bytes.as_deref());
+
+        let meta_box = gtk4::Box::new(Orientation::Vertical, 1);
+        meta_box.set_hexpand(true);
+        meta_box.set_valign(gtk4::Align::Center);
+
+        let title_label = Label::builder()
+            .label(&item.title)
+            .halign(gtk4::Align::Start)
+            .ellipsize(gtk4::pango::EllipsizeMode::End)
+            .max_width_chars(18)
+            .css_classes(vec!["caption".to_string()])
+            .build();
+
+        let author_label = Label::builder()
+            .label(&item.author)
+            .halign(gtk4::Align::Start)
+            .ellipsize(gtk4::pango::EllipsizeMode::End)
+            .max_width_chars(20)
+            .css_classes(vec!["caption".to_string(), "dim-label".to_string()])
+            .build();
+
+        meta_box.append(&title_label);
+        meta_box.append(&author_label);
+
+        row_box.append(&cover_widget);
+        row_box.append(&meta_box);
+
+        let item_btn = Button::builder()
+            .child(&row_box)
+            .css_classes(vec!["flat".to_string()])
+            .halign(gtk4::Align::Fill)
+            .build();
+
+        let target_idx = item.book_idx;
+        let open_cb = on_open_recent.clone();
+        item_btn.connect_clicked(move |_| {
+            open_cb(target_idx);
+        });
+
+        items_box.append(&item_btn);
+    }
+
+    section_box.append(&items_box);
+    section_box
+}
 
 pub fn create_sidebar(
     sidebar_box: &gtk4::Box,
@@ -14,6 +158,8 @@ pub fn create_sidebar(
     favorites_count: usize,
     read_count: usize,
     selected_nav_index: i32,
+    recent_books: &[SidebarRecentBook],
+    on_open_recent: Rc<dyn Fn(usize)>,
     on_book_added: Rc<dyn Fn((ParsedBook, std::path::PathBuf))>,
     on_nav: Rc<dyn Fn(&'static str)>,
 ) -> Widget {
@@ -145,6 +291,16 @@ pub fn create_sidebar(
     }
 
     content_vbox.append(&nav_list);
+
+    if !recent_books.is_empty() {
+        let separator = gtk4::Separator::new(Orientation::Horizontal);
+        separator.set_margin_top(4);
+        separator.set_margin_bottom(4);
+        content_vbox.append(&separator);
+
+        let recent_section = build_recent_section(recent_books, on_open_recent);
+        content_vbox.append(&recent_section);
+    }
 
     let spacer = gtk4::Box::new(Orientation::Vertical, 0);
     spacer.set_vexpand(true);

@@ -19,6 +19,7 @@ use adw::{Application, ApplicationWindow};
 use filters::{BooksViewMode, SortMode};
 use regauth::{create_auth_view, create_register_view};
 use gtk4::{Orientation, Stack, Widget};
+use sidebar::SidebarRecentBook;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -215,6 +216,7 @@ fn build_ui(app: &Application) {
         let add_cb_cell = add_callback_cell.clone();
         let nav_cb = nav_callback.clone();
         let selected_idx_ref = app_state.selected_sidebar_idx.clone();
+        let open_cb_getter = get_open_cb.clone();
 
         Rc::new(move || {
             let was_visible = sidebar_box.is_visible();
@@ -223,17 +225,57 @@ fn build_ui(app: &Application) {
             let current_books = books_ref.borrow();
             let current_count = current_books.len();
             let fav_count = current_books.iter().filter(|(_, is_fav, _)| *is_fav).count();
-            drop(current_books);
 
-            let (recent_count, read_count) = {
+            let (recent_count, read_count, recent_ids) = {
                 let conn = db_conn_ref.borrow();
-                let recent = conn.query_row("SELECT COUNT(*) FROM reading_progress", [], |row| row.get::<_, i64>(0)).unwrap_or(0) as usize;
-                let read = conn.query_row("SELECT COUNT(*) FROM reading_progress WHERE percentage >= 99.9", [], |row| row.get::<_, i64>(0)).unwrap_or(0) as usize;
-                (recent, read)
+                let recent = conn
+                    .query_row("SELECT COUNT(*) FROM reading_progress", [], |row| row.get::<_, i64>(0))
+                    .unwrap_or(0) as usize;
+                let read = conn
+                    .query_row("SELECT COUNT(*) FROM reading_progress WHERE percentage >= 99.9", [], |row| row.get::<_, i64>(0))
+                    .unwrap_or(0) as usize;
+                let ids: Vec<i64> = conn
+                    .prepare("SELECT book_id FROM reading_progress ORDER BY last_read_at DESC LIMIT 3")
+                    .and_then(|mut stmt| {
+                        let rows = stmt.query_map([], |row| row.get::<_, i64>(0))?;
+                        Ok(rows.filter_map(Result::ok).collect())
+                    })
+                    .unwrap_or_default();
+                (recent, read, ids)
             };
 
+            let recent_sidebar_books: Vec<SidebarRecentBook> = recent_ids
+                .into_iter()
+                .filter_map(|b_id| {
+                    current_books
+                        .iter()
+                        .enumerate()
+                        .find(|(_, (id, _, _))| *id == b_id)
+                        .map(|(idx, (_, _, book))| SidebarRecentBook {
+                            book_idx: idx,
+                            title: book.title.clone(),
+                            author: book.author.clone(),
+                            cover_bytes: book.cover.clone(),
+                        })
+                })
+                .collect();
+
+            drop(current_books);
+
             if let Some(add_fn) = add_cb_cell.borrow().as_ref().cloned() {
-                sidebar::create_sidebar(&sidebar_box, &window_ref, current_count, recent_count, fav_count, read_count, *selected_idx_ref.borrow(), add_fn, nav_cb.clone());
+                sidebar::create_sidebar(
+                    &sidebar_box,
+                    &window_ref,
+                    current_count,
+                    recent_count,
+                    fav_count,
+                    read_count,
+                    *selected_idx_ref.borrow(),
+                    &recent_sidebar_books,
+                    open_cb_getter(),
+                    add_fn,
+                    nav_cb.clone(),
+                );
             }
             sidebar_box.set_visible(was_visible);
         })
