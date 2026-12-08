@@ -1,25 +1,30 @@
+use crate::filters::{create_sort_filter_dropdown, sort_books_with_timestamps, SortMode};
 use crate::views::{create_book_card, create_reading_banner};
 use adw::prelude::*;
 use ebook_parsers::ParsedBook;
 use gtk4::{Box, FlowBox, Label, Orientation, PolicyType, ScrolledWindow, Widget};
 use std::rc::Rc;
 
-pub fn create_all_books_view<F, D, T>(
+pub fn create_all_books_view<F, D, T, S>(
     books: &[(i64, bool, ParsedBook)],
     recent_book_progress: Option<(i64, f64, i32)>,
     filter_mode: &str,
+    sort_mode: SortMode,
     on_open_book: F,
     on_delete_book: D,
     on_toggle_favorite: T,
+    on_sort_change: S,
 ) -> Widget
 where
     F: Fn(usize) + 'static,
     D: Fn(i64) + 'static,
     T: Fn(i64) + 'static,
+    S: Fn(SortMode) + 'static,
 {
     let open_book = Rc::new(on_open_book);
     let delete_book = Rc::new(on_delete_book);
     let toggle_favorite = Rc::new(on_toggle_favorite);
+    let sort_change = Rc::new(on_sort_change);
 
     let scrolled = ScrolledWindow::builder()
         .hscrollbar_policy(PolicyType::Never)
@@ -55,7 +60,11 @@ where
         ),
     };
 
+    let header_row = Box::new(Orientation::Horizontal, 12);
+    header_row.set_valign(gtk4::Align::Center);
+
     let header_box = Box::new(Orientation::Vertical, 6);
+    header_box.set_hexpand(true);
     let title_label = Label::builder()
         .label(&title_text)
         .halign(gtk4::Align::Start)
@@ -68,7 +77,14 @@ where
         .build();
     header_box.append(&title_label);
     header_box.append(&subtitle_label);
-    content_box.append(&header_box);
+
+    let sort_dropdown = create_sort_filter_dropdown(sort_mode, move |new_mode| {
+        sort_change(new_mode);
+    });
+
+    header_row.append(&header_box);
+    header_row.append(&sort_dropdown);
+    content_box.append(&header_row);
 
     if let Some((recent_id, perc, ch)) = recent_book_progress {
         if let Some((idx, (_, _, recent_book))) = books
@@ -117,15 +133,21 @@ where
             "book-cover-sand",
         ];
 
-        for (i, (book_id, is_fav, book)) in books.iter().enumerate() {
+        let added_timestamps = match ebook_db::init_database(std::path::Path::new("list.db")) {
+            Ok(conn) => crate::handlers::load_added_timestamps(&conn),
+            Err(_) => std::collections::HashMap::new(),
+        };
+
+        let sorted_books = sort_books_with_timestamps(books, sort_mode, &added_timestamps);
+
+        for (i, (orig_idx, book_id, is_fav, book)) in sorted_books.into_iter().enumerate() {
             let style = styles[i % styles.len()];
 
             let cb_open = open_book.clone();
             let cb_del = delete_book.clone();
             let cb_fav = toggle_favorite.clone();
-            let b_id = *book_id;
-            let fav_state = *is_fav;
-            let idx = i;
+            let b_id = book_id;
+            let fav_state = is_fav;
 
             let card = create_book_card(
                 &book.title,
@@ -134,7 +156,7 @@ where
                 &book.cover,
                 style,
                 fav_state,
-                Some(Rc::new(move || cb_open(idx))),
+                Some(Rc::new(move || cb_open(orig_idx))),
                 Some(Rc::new(move || cb_del(b_id))),
                 Some(Rc::new(move || cb_fav(b_id))),
             );

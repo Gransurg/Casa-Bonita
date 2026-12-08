@@ -1,3 +1,4 @@
+use crate::filters::{create_sort_filter_dropdown, sort_books_with_timestamps, SortMode};
 use adw::prelude::*;
 use ebook_parsers::ParsedBook;
 use gtk4::{
@@ -73,22 +74,26 @@ fn create_cover_widget(
     create_cover_widget_sized(cover_bytes, title, fallback_css, CARD_W, CARD_H)
 }
 
-pub fn create_library_view<F, D, T>(
+pub fn create_library_view<F, D, T, S>(
     books: &[(i64, bool, ParsedBook)],
     active_book_progress: Option<(f64, i32)>,
     active_book_idx: usize,
+    sort_mode: SortMode,
     on_open_book: F,
     on_delete_book: D,
     on_toggle_favorite: T,
+    on_sort_change: S,
 ) -> Widget
 where
     F: Fn(usize) + 'static,
     D: Fn(i64) + 'static,
     T: Fn(i64) + 'static,
+    S: Fn(SortMode) + 'static,
 {
     let open_book = Rc::new(on_open_book);
     let delete_book = Rc::new(on_delete_book);
     let toggle_favorite = Rc::new(on_toggle_favorite);
+    let sort_change = Rc::new(on_sort_change);
 
     let scrolled = ScrolledWindow::builder()
         .hscrollbar_policy(PolicyType::Never)
@@ -140,7 +145,14 @@ where
         content_box.append(&banner);
     }
 
-    let shelf_section = create_shelf_section(books, open_book, delete_book, toggle_favorite);
+    let shelf_section = create_shelf_section(
+        books,
+        sort_mode,
+        open_book,
+        delete_book,
+        toggle_favorite,
+        sort_change,
+    );
     content_box.append(&shelf_section);
 
     let bottom_spacer = Box::new(Orientation::Vertical, 0);
@@ -154,15 +166,15 @@ where
     scrolled.upcast()
 }
 
-pub (crate) fn create_reading_banner(
+pub(crate) fn create_reading_banner(
     book: &ParsedBook,
     progress_opt: Option<(f64, i32)>,
     on_open_book: Rc<dyn Fn()>,
 ) -> Widget {
     let banner_box = Box::new(Orientation::Horizontal, 24);
     banner_box.set_margin_top(4);
-    banner_box.set_margin_bottom(4);
-    banner_box.set_size_request(-1, 140);
+    banner_box.set_margin_bottom(6);
+    banner_box.set_size_request(-1, 156);
     banner_box.add_css_class("reading-banner");
     banner_box.set_valign(gtk4::Align::Center);
 
@@ -170,15 +182,15 @@ pub (crate) fn create_reading_banner(
         &book.cover,
         &book.title,
         "book-cover-green",
-        90,
-        126,
+        88,
+        124,
     );
-    cover_widget.set_margin_start(20);
+    cover_widget.set_margin_start(22);
     cover_widget.set_margin_top(16);
     cover_widget.set_margin_bottom(16);
     banner_box.append(&cover_widget);
 
-    let info_box = Box::new(Orientation::Vertical, 6);
+    let info_box = Box::new(Orientation::Vertical, 4);
     info_box.set_valign(gtk4::Align::Center);
     info_box.set_hexpand(true);
 
@@ -206,19 +218,18 @@ pub (crate) fn create_reading_banner(
         let display_ch = (ch as usize + 1).min(book.chapters.len());
         (
             perc / 100.0,
-            format!("Глава {} из {} · {:.1}%", display_ch, book.chapters.len(), perc),
+            format!("Глава {} · {:.0}% прочитано", display_ch, perc),
         )
     } else {
-        (
-            0.0,
-            format!("Глав: {} · Не начато", book.chapters.len()),
-        )
+        (0.0, "Не начато".to_string())
     };
 
     let progress_bar = ProgressBar::builder()
         .fraction(percentage_fraction)
+        .halign(gtk4::Align::Start)
+        .hexpand(false)
+        .width_request(340)
         .margin_top(8)
-        .margin_end(48)
         .css_classes(vec!["reading-progress".to_string()])
         .build();
 
@@ -236,13 +247,25 @@ pub (crate) fn create_reading_banner(
     info_box.append(&progress_label);
     banner_box.append(&info_box);
 
-    let action_box = Box::new(Orientation::Vertical, 0);
+    let action_box = Box::new(Orientation::Vertical, 4);
     action_box.set_valign(gtk4::Align::Center);
     action_box.set_margin_end(24);
 
+    let prompt_label = Label::builder()
+        .label("Хорошая книга ждёт.\nПродолжим с того же места?")
+        .halign(gtk4::Align::Start)
+        .justify(gtk4::Justification::Left)
+        .css_classes(vec!["reading-banner-prompt".to_string()])
+        .margin_bottom(8)
+        .build();
+
     let continue_btn = Button::builder()
         .label("Продолжить чтение  →")
-        .css_classes(vec!["suggested-action".to_string(), "pill".to_string()])
+        .css_classes(vec![
+            "suggested-action".to_string(),
+            "reading-banner-btn".to_string(),
+        ])
+        .halign(gtk4::Align::Start)
         .build();
 
     continue_btn.connect_clicked(move |_| {
@@ -250,12 +273,13 @@ pub (crate) fn create_reading_banner(
     });
 
     let hint_label = Label::builder()
-        .label("Место сохранено автоматически")
+        .label("Ваше место сохранено автоматически")
         .css_classes(vec!["caption".to_string(), "dim-label".to_string()])
-        .margin_top(8)
-        .halign(gtk4::Align::End)
+        .margin_top(4)
+        .halign(gtk4::Align::Start)
         .build();
 
+    action_box.append(&prompt_label);
     action_box.append(&continue_btn);
     action_box.append(&hint_label);
     banner_box.append(&action_box);
@@ -265,9 +289,11 @@ pub (crate) fn create_reading_banner(
 
 fn create_shelf_section(
     books: &[(i64, bool, ParsedBook)],
+    sort_mode: SortMode,
     on_open_book: Rc<dyn Fn(usize)>,
     on_delete_book: Rc<dyn Fn(i64)>,
     on_toggle_favorite: Rc<dyn Fn(i64)>,
+    on_sort_change: Rc<dyn Fn(SortMode)>,
 ) -> Widget {
     let section_box = Box::new(Orientation::Vertical, 16);
 
@@ -283,8 +309,13 @@ fn create_shelf_section(
     let header_spacer = Box::new(Orientation::Horizontal, 0);
     header_spacer.set_hexpand(true);
 
+    let sort_dropdown = create_sort_filter_dropdown(sort_mode, move |new_mode| {
+        on_sort_change(new_mode);
+    });
+
     header_box.append(&shelf_title);
     header_box.append(&header_spacer);
+    header_box.append(&sort_dropdown);
     section_box.append(&header_box);
 
     let books_grid = Box::new(Orientation::Horizontal, 20);
@@ -304,15 +335,21 @@ fn create_shelf_section(
             "book-cover-sand",
         ];
 
-        let recent_books = books.iter().take(4);
+        let added_timestamps = match ebook_db::init_database(std::path::Path::new("list.db")) {
+            Ok(conn) => crate::handlers::load_added_timestamps(&conn),
+            Err(_) => std::collections::HashMap::new(),
+        };
 
-        for (i, (book_id, is_fav, book)) in recent_books.enumerate() {
+        let sorted_books = sort_books_with_timestamps(books, sort_mode, &added_timestamps);
+        let recent_books = sorted_books.into_iter().take(4);
+
+        for (i, (orig_idx, book_id, is_fav, book)) in recent_books.enumerate() {
             let style = styles[i % styles.len()];
             let cb_open = on_open_book.clone();
             let cb_del = on_delete_book.clone();
             let cb_fav = on_toggle_favorite.clone();
-            let b_id = *book_id;
-            let fav_state = *is_fav;
+            let b_id = book_id;
+            let fav_state = is_fav;
             let card = create_book_card(
                 &book.title,
                 &book.author,
@@ -321,7 +358,7 @@ fn create_shelf_section(
                 style,
                 fav_state,
                 Some(Rc::new(move || {
-                    cb_open(i);
+                    cb_open(orig_idx);
                 })),
                 Some(Rc::new(move || {
                     cb_del(b_id);

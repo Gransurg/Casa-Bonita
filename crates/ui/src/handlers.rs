@@ -1,6 +1,31 @@
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use ebook_parsers::BookParser;
+
+pub fn load_added_timestamps(conn: &rusqlite::Connection) -> HashMap<i64, i64> {
+    let mut map = HashMap::new();
+    let sql = "SELECT id, COALESCE(CAST(strftime('%s', added_at) AS INTEGER), id) FROM books";
+
+    match conn.prepare(sql) {
+        Ok(mut stmt) => {
+            if let Ok(rows) = stmt.query_map([], |row| {
+                let id: i64 = row.get(0)?;
+                let added_ts: i64 = row.get(1)?;
+                Ok((id, added_ts))
+            }) {
+                for item in rows.flatten() {
+                    map.insert(item.0, item.1);
+                }
+            }
+        }
+        Err(err) => {
+            eprintln!("Ошибка чтения дат добавления книг из базы: {err}");
+        }
+    }
+
+    map
+}
 
 pub fn load_books_from_db(conn: &rusqlite::Connection) -> Vec<(i64, bool, ebook_parsers::ParsedBook)> {
     let mut parsed_books = Vec::new();

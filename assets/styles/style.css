@@ -490,3 +490,79 @@ button.reader-chapter-bookmark-btn:hover {
     color: #435D4E;
     background-color: alpha(#435D4E, 0.08);
 }
+
+.reading-banner-prompt {
+    color: #5C6E63;
+    font-style: italic;
+}
+button.suggested-action.reading-banner-btn {
+    border-radius: 8px;
+    padding: 8px 16px;
+}
+button.reading-banner-btn {
+    border-radius: 8px;
+    padding: 8px 16px;
+}
+
+dropdown.sort-filter-dropdown > button {
+    background-color: transparent;
+    border: 1px solid rgba(30, 46, 36, 0.14);
+    border-radius: 10px;
+    padding: 6px 12px;
+    min-height: 32px;
+    box-shadow: none;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+dropdown.sort-filter-dropdown > button:hover {
+    background-color: rgba(45, 74, 53, 0.06);
+    border-color: rgba(45, 74, 53, 0.28);
+}
+
+dropdown.sort-filter-dropdown > button:active,
+dropdown.sort-filter-dropdown > button:checked {
+    background-color: rgba(45, 74, 53, 0.10);
+    border-color: rgba(45, 74, 53, 0.36);
+}
+
+dropdown.sort-filter-dropdown > button label {
+    font-size: 13px;
+    font-weight: 500;
+}
+
+/* Попап выпадающего списка */
+dropdown.sort-filter-dropdown popover contents {
+    border-radius: 12px;
+    padding: 4px;
+    border: 1px solid rgba(30, 46, 36, 0.12);
+}
+
+dropdown.sort-filter-dropdown popover listview row {
+    border-radius: 8px;
+    padding: 6px 10px;
+    min-height: 30px;
+}
+
+/* Адаптация под тёмную тему приложения */
+.app-theme-dark dropdown.sort-filter-dropdown > button {
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.app-theme-dark dropdown.sort-filter-dropdown > button:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.24);
+}
+
+.app-theme-dark dropdown.sort-filter-dropdown popover contents {
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Адаптация под тему «Сепия» */
+.app-theme-sepia dropdown.sort-filter-dropdown > button {
+    border-color: rgba(92, 68, 42, 0.18);
+}
+
+.app-theme-sepia dropdown.sort-filter-dropdown > button:hover {
+    background-color: rgba(92, 68, 42, 0.07);
+    border-color: rgba(92, 68, 42, 0.32);
+}

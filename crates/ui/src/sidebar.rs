@@ -154,7 +154,6 @@ pub fn create_sidebar(
         .label("+ Добавить книгу")
         .css_classes(vec!["suggested-action".to_string(), "pill".to_string()])
         .build();
-
     let window_ref = window.clone();
     let cb_add = on_book_added;
     add_btn.connect_clicked(move |_| {

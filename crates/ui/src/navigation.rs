@@ -1,5 +1,6 @@
 use std::rc::Rc;
 use gtk4::Stack;
+use crate::filters::SortMode;
 use crate::views;
 
 pub fn setup_navigation(
@@ -55,13 +56,16 @@ pub fn init_library_refresh(
     on_delete_book: Rc<dyn Fn(i64)>,
     get_fav_cb: impl Fn() -> Rc<dyn Fn(i64)> + 'static,
     _get_open_cb: impl Fn() -> Rc<dyn Fn(usize)> + 'static,
+    on_sort_change: Rc<dyn Fn(SortMode)>,
 ) -> Rc<dyn Fn(Rc<dyn Fn(usize)>)> {
     let stack_ref = views_stack.clone();
     let books_ref = state.books.clone();
     let db_conn_ref = state.db_conn.clone();
+    let sort_mode_ref = state.sort_mode.clone();
 
     Rc::new(move |on_open_book_cb: Rc<dyn Fn(usize)>| {
         let b_list = books_ref.borrow();
+        let current_sort = *sort_mode_ref.borrow();
         let mut active_idx = 0;
         let mut active_progress = None;
 
@@ -92,11 +96,13 @@ pub fn init_library_refresh(
 
         let del_cb_inner = on_delete_book.clone();
         let fav_cb_inner = get_fav_cb();
+        let sort_cb_inner = on_sort_change.clone();
 
         let library_view = views::create_library_view(
             &b_list,
             active_progress,
             active_idx,
+            current_sort,
             move |idx| {
                 on_open_book_cb(idx);
             },
@@ -105,6 +111,9 @@ pub fn init_library_refresh(
             },
             move |id| {
                 (*fav_cb_inner)(id);
+            },
+            move |mode| {
+                (*sort_cb_inner)(mode);
             },
         );
 
