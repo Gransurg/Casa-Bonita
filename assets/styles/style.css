@@ -3,21 +3,21 @@
 @define-color accent_fg_color #FFFFFF;
 @define-color accent_color #435D4E;
 
-/* Слегка приглушенный фон окна и сайдбара */
+/* Базовый тёплый бежевый фон окна и сайдбара */
 window {
-    background-color: #FAF9F6;
+    background-color: #EFECE2;
 }
 
 .sidebar {
-    background-color: #F2F3EE;
-    border-right: 1px solid #E3E5DD;
+    background-color: #E6E2D6;
+    border-right: 1px solid #D4CFC1;
 }
 
 /* Баннер «Сейчас читаете» */
 .reading-banner {
-    background-color: #EBF0E9;
+    background-color: #E5ECE1;
     border-radius: 16px;
-    border: 1px solid #DCE3D9;
+    border: 1px solid #D2DBD0;
 }
 
 /* Тонкий зеленый прогресс-бар */
@@ -115,7 +115,7 @@ button.chapter-row {
 }
 
 button.chapter-row:hover {
-    background-color: #E2E6DE;
+    background-color: #DCD8CC;
 }
 
 button.chapter-row:active,
@@ -141,8 +141,8 @@ button.chapter-row:checked {
 
 /* Карточка заметки */
 .note-card {
-    background-color: #F7F8F5;
-    border: 1px solid #E3E7DF;
+    background-color: #E9E5DA;
+    border: 1px solid #D4CFC1;
     border-radius: 8px;
     padding: 10px 12px;
 }
@@ -150,22 +150,23 @@ button.chapter-row:checked {
 /* Верхняя мини-полоска прогресса в футере читалки */
 progressbar.mini-book-progress trough {
     min-height: 3px;
-    background-color: #E2E6DE;
+    background-color: #DCD8CC;
 }
 
 progressbar.mini-book-progress progress {
     min-height: 3px;
     background-color: #435D4E;
 }
+
 /* Левая промо-панель экранов входа и регистрации */
 .auth-promo-card {
-    background-color: #E5ECE1;
+    background-color: #E2E9DE;
     border-radius: 20px;
 }
 
 .auth-input {
-    background-color: #FFFFFF;
-    border: 1px solid #DCDED6;
+    background-color: #F4F1E8;
+    border: 1px solid #D2CDC0;
     border-radius: 10px;
     padding: 8px 12px;
 }
@@ -179,8 +180,8 @@ progressbar.mini-book-progress progress {
 }
 
 .auth-secondary-btn {
-    background-color: #FAF9F6;
-    border: 1px solid #DCDED6;
+    background-color: #EFECE2;
+    border: 1px solid #D2CDC0;
     border-radius: 10px;
     padding: 10px 16px;
 }
@@ -206,6 +207,7 @@ button.chapter-row:checked label.chapter-title-label {
     color: #365243;
     font-weight: bold;
 }
+
 /* Интерактивные строки оглавления */
 .chapter-row-box {
     border-radius: 6px;
@@ -219,7 +221,7 @@ button.chapter-row:checked label.chapter-title-label {
 }
 
 .chapter-row-box:hover {
-    background-color: #E2E6DE;
+    background-color: #DCD8CC;
 }
 
 /* Гарантированный цвет текста названий глав */
@@ -227,7 +229,6 @@ label.chapter-title-text {
     color: #2D3F35;
     font-size: 0.95em;
 }
-
 
 .book-card {
     min-width: 220px;
@@ -239,10 +240,11 @@ label.chapter-title-text {
     background-color: alpha(#000000, 0.06);
     border-radius: 12px;
 }
+
 .appearance-popover > contents {
-    background-color: #faf8f4;
+    background-color: #EFECE2;
     border-radius: 18px;
-    border: 1px solid rgba(40, 44, 38, 0.12);
+    border: 1px solid rgba(40, 44, 38, 0.14);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
 }
 
@@ -273,8 +275,8 @@ label.chapter-title-text {
 }
 
 .theme-card-light {
-    background-color: #f6f7f2;
-    border-color: #d6dcd0;
+    background-color: #EFECE2;
+    border-color: #D2CDC0;
 }
 
 .theme-card-light .theme-preview-aa {
@@ -326,7 +328,7 @@ label.chapter-title-text {
 }
 
 .appearance-font-combo > box {
-    background-color: #efeee9;
+    background-color: #E4E0D3;
     border-radius: 12px;
     padding: 4px 12px;
     font-size: 16px;
@@ -334,7 +336,7 @@ label.chapter-title-text {
 }
 
 .appearance-step-btn {
-    background-color: #efeee9;
+    background-color: #E4E0D3;
     color: #232621;
     font-size: 16px;
     font-weight: 500;
@@ -343,7 +345,7 @@ label.chapter-title-text {
 }
 
 .appearance-step-btn:hover {
-    background-color: #e5e3dc;
+    background-color: #D9D4C6;
 }
 
 .appearance-size-value {
@@ -363,17 +365,33 @@ label.chapter-title-text {
     padding: 4px 8px;
 }
 
-
-/* Светлая тема */
+/* Базовая светлая тема */
 window.app-theme-light {
-    background-color: #FAF9F6;
+    background-color: #EFECE2;
     color: #2D3F35;
+}
+
+window.app-theme-light scrolledwindow,
+window.app-theme-light viewport,
+window.app-theme-light flowbox {
+    background-color: transparent;
+}
+
+window.app-theme-light .sidebar {
+    background-color: #E6E2D6;
+    border-right: 1px solid #D4CFC1;
 }
 
 /* Сепия */
 window.app-theme-sepia {
     background-color: #F4ECD8;
     color: #4A3B2C;
+}
+
+window.app-theme-sepia scrolledwindow,
+window.app-theme-sepia viewport,
+window.app-theme-sepia flowbox {
+    background-color: transparent;
 }
 
 window.app-theme-sepia .sidebar {
@@ -392,6 +410,12 @@ window.app-theme-dark {
     color: #D4DDD2;
 }
 
+window.app-theme-dark scrolledwindow,
+window.app-theme-dark viewport,
+window.app-theme-dark flowbox {
+    background-color: transparent;
+}
+
 window.app-theme-dark .sidebar {
     background-color: #171A17;
     border-right: 1px solid #2B332B;
@@ -404,9 +428,9 @@ window.app-theme-dark .reading-banner {
 
 /* Верхняя панель в темах */
 window.app-theme-light headerbar {
-    background-color: #FAF9F6;
+    background-color: #EFECE2;
     color: #2D3F35;
-    border-bottom: 1px solid #E3E5DD;
+    border-bottom: 1px solid #D4CFC1;
 }
 
 window.app-theme-sepia headerbar {
@@ -431,7 +455,7 @@ window.app-theme-dark headerbar {
 progressbar.reader-bottom-progress trough {
     min-height: 2px;
     border-radius: 0;
-    background-color: #E2E6DE;
+    background-color: #DCD8CC;
 }
 
 progressbar.reader-bottom-progress progress {
@@ -447,12 +471,12 @@ button.reader-arrow-btn {
     padding: 0;
     border-radius: 8px;
     background-color: transparent;
-    border: 1px solid #E1E4DC;
+    border: 1px solid #D2CDC0;
     color: #4A554E;
 }
 
 button.reader-arrow-btn:hover {
-    background-color: #EEF1EA;
+    background-color: #E4E0D3;
 }
 
 button.reader-arrow-btn:disabled {
@@ -495,10 +519,12 @@ button.reader-chapter-bookmark-btn:hover {
     color: #5C6E63;
     font-style: italic;
 }
+
 button.suggested-action.reading-banner-btn {
     border-radius: 8px;
     padding: 8px 16px;
 }
+
 button.reading-banner-btn {
     border-radius: 8px;
     padding: 8px 16px;
@@ -532,9 +558,10 @@ dropdown.sort-filter-dropdown > button label {
 
 /* Попап выпадающего списка */
 dropdown.sort-filter-dropdown popover contents {
+    background-color: #EFECE2;
     border-radius: 12px;
     padding: 4px;
-    border: 1px solid rgba(30, 46, 36, 0.12);
+    border: 1px solid rgba(30, 46, 36, 0.14);
 }
 
 dropdown.sort-filter-dropdown popover listview row {
@@ -554,6 +581,7 @@ dropdown.sort-filter-dropdown popover listview row {
 }
 
 .app-theme-dark dropdown.sort-filter-dropdown popover contents {
+    background-color: #252A25;
     border-color: rgba(255, 255, 255, 0.12);
 }
 
@@ -565,4 +593,8 @@ dropdown.sort-filter-dropdown popover listview row {
 .app-theme-sepia dropdown.sort-filter-dropdown > button:hover {
     background-color: rgba(92, 68, 42, 0.07);
     border-color: rgba(92, 68, 42, 0.32);
+}
+
+.app-theme-sepia dropdown.sort-filter-dropdown popover contents {
+    background-color: #F4ECD8;
 }
