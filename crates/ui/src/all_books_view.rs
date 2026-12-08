@@ -1,30 +1,39 @@
-use crate::filters::{create_sort_filter_dropdown, sort_books_with_timestamps, SortMode};
+use crate::filters::{
+    apply_view_mode_limit, create_sort_filter_dropdown, create_view_mode_buttons,
+    sort_books_with_timestamps, BooksViewMode, SortMode,
+};
 use crate::views::{create_book_card, create_reading_banner};
 use adw::prelude::*;
 use ebook_parsers::ParsedBook;
 use gtk4::{Box, FlowBox, Label, Orientation, PolicyType, ScrolledWindow, Widget};
 use std::rc::Rc;
 
-pub fn create_all_books_view<F, D, T, S>(
+const COMPACT_BOOKS_LIMIT: usize = 6;
+
+pub fn create_all_books_view<F, D, T, S, V>(
     books: &[(i64, bool, ParsedBook)],
     recent_book_progress: Option<(i64, f64, i32)>,
     filter_mode: &str,
     sort_mode: SortMode,
+    view_mode: BooksViewMode,
     on_open_book: F,
     on_delete_book: D,
     on_toggle_favorite: T,
     on_sort_change: S,
+    on_view_mode_change: V,
 ) -> Widget
 where
     F: Fn(usize) + 'static,
     D: Fn(i64) + 'static,
     T: Fn(i64) + 'static,
     S: Fn(SortMode) + 'static,
+    V: Fn(BooksViewMode) + 'static,
 {
     let open_book = Rc::new(on_open_book);
     let delete_book = Rc::new(on_delete_book);
     let toggle_favorite = Rc::new(on_toggle_favorite);
     let sort_change = Rc::new(on_sort_change);
+    let view_mode_change = Rc::new(on_view_mode_change);
 
     let scrolled = ScrolledWindow::builder()
         .hscrollbar_policy(PolicyType::Never)
@@ -78,12 +87,22 @@ where
     header_box.append(&title_label);
     header_box.append(&subtitle_label);
 
+    let controls_box = Box::new(Orientation::Horizontal, 8);
+    controls_box.set_valign(gtk4::Align::Center);
+
     let sort_dropdown = create_sort_filter_dropdown(sort_mode, move |new_mode| {
         sort_change(new_mode);
     });
 
+    let view_buttons = create_view_mode_buttons(view_mode, move |new_mode| {
+        view_mode_change(new_mode);
+    });
+
+    controls_box.append(&sort_dropdown);
+    controls_box.append(&view_buttons);
+
     header_row.append(&header_box);
-    header_row.append(&sort_dropdown);
+    header_row.append(&controls_box);
     content_box.append(&header_row);
 
     if let Some((recent_id, perc, ch)) = recent_book_progress {
@@ -103,6 +122,9 @@ where
             content_box.append(&banner);
         }
     }
+
+    let mut shown_count = 0usize;
+    let mut total_count = books.len();
 
     if books.is_empty() {
         let empty_lbl = Label::builder()
@@ -139,8 +161,12 @@ where
         };
 
         let sorted_books = sort_books_with_timestamps(books, sort_mode, &added_timestamps);
+        let (limited_books, total) =
+            apply_view_mode_limit(sorted_books, view_mode, COMPACT_BOOKS_LIMIT);
+        total_count = total;
+        shown_count = limited_books.len();
 
-        for (i, (orig_idx, book_id, is_fav, book)) in sorted_books.into_iter().enumerate() {
+        for (i, (orig_idx, book_id, is_fav, book)) in limited_books.into_iter().enumerate() {
             let style = styles[i % styles.len()];
 
             let cb_open = open_book.clone();
@@ -170,13 +196,27 @@ where
         content_box.append(&flow_box);
     }
 
-    let footer = Label::builder()
+    let footer_box = Box::new(Orientation::Horizontal, 12);
+    footer_box.set_margin_top(12);
+
+    let offline_hint = Label::builder()
         .label("Все книги доступны офлайн")
         .halign(gtk4::Align::Start)
+        .hexpand(true)
         .css_classes(vec!["caption".to_string(), "dim-label".to_string()])
-        .margin_top(12)
         .build();
-    content_box.append(&footer);
+    footer_box.append(&offline_hint);
+
+    if view_mode == BooksViewMode::CompactPartial && total_count > shown_count {
+        let shown_label = Label::builder()
+            .label(&format!("Показаны последние {} из {} книг", shown_count, total_count))
+            .halign(gtk4::Align::End)
+            .css_classes(vec!["caption".to_string(), "dim-label".to_string()])
+            .build();
+        footer_box.append(&shown_label);
+    }
+
+    content_box.append(&footer_box);
 
     scrolled.set_child(Some(&content_box));
     scrolled.upcast()

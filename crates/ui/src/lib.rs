@@ -16,7 +16,7 @@ mod window;
 
 use adw::prelude::*;
 use adw::{Application, ApplicationWindow};
-use filters::SortMode;
+use filters::{BooksViewMode, SortMode};
 use regauth::{create_auth_view, create_register_view};
 use gtk4::{Orientation, Stack, Widget};
 use std::cell::RefCell;
@@ -185,6 +185,19 @@ fn build_ui(app: &Application) {
         })
     };
 
+    let on_view_mode_change: Rc<dyn Fn(BooksViewMode)> = {
+        let books_view_mode_ref = app_state.books_view_mode.clone();
+        let ref_all = app_state.refresh_all_books.clone();
+
+        Rc::new(move |new_mode: BooksViewMode| {
+            if *books_view_mode_ref.borrow() == new_mode {
+                return;
+            }
+            *books_view_mode_ref.borrow_mut() = new_mode;
+            if let Some(f) = ref_all.borrow().as_ref() { f(); }
+        })
+    };
+
     let nav_callback = navigation::setup_navigation(
         &views_stack,
         &app_state,
@@ -317,12 +330,15 @@ fn build_ui(app: &Application) {
         let fav_cb_getter = get_fav_cb.clone();
         let filter_mode = app_state.active_filter_mode.clone();
         let sort_mode_ref = app_state.sort_mode.clone();
+        let books_view_mode_ref = app_state.books_view_mode.clone();
         let sort_cb = on_sort_change.clone();
+        let view_mode_cb = on_view_mode_change.clone();
 
         *app_state.refresh_all_books.borrow_mut() = Some(Rc::new(move || {
             let b_list = books_ref.borrow();
             let mode = *filter_mode.borrow();
             let current_sort = *sort_mode_ref.borrow();
+            let current_view_mode = *books_view_mode_ref.borrow();
 
             let (orig_indices, filtered_books): (Vec<usize>, Vec<(i64, bool, ebook_parsers::ParsedBook)>) = match mode {
                 "favorite" => {
@@ -376,10 +392,12 @@ fn build_ui(app: &Application) {
                 recent_book_progress,
                 mode,
                 current_sort,
+                current_view_mode,
                 { let on_open = get_cb(); move |idx| { if let Some(&orig) = orig_indices.get(idx) { on_open(orig); } } },
                 { let del = del_cb.clone(); move |id| (*del)(id) },
                 { let fav = fav_cb_getter(); move |id| (*fav)(id) },
                 { let sort_fn = sort_cb.clone(); move |m| (*sort_fn)(m) },
+                { let view_fn = view_mode_cb.clone(); move |m| (*view_fn)(m) },
             );
 
             if let Some(old) = stack_ref.child_by_name("all_books") { stack_ref.remove(&old); }
