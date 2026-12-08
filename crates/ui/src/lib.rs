@@ -321,8 +321,39 @@ fn build_ui(app: &Application) {
                 _ => ((0..b_list.len()).collect(), b_list.clone()),
             };
 
+            let recent_book_progress = {
+                let conn = db_conn_ref.borrow();
+                let active_book_id = conn
+                    .prepare("SELECT book_id FROM reading_progress ORDER BY last_read_at DESC")
+                    .and_then(|mut stmt| {
+                        let rows = stmt.query_map([], |row| row.get::<_, i64>(0))?;
+                        Ok(rows
+                            .filter_map(Result::ok)
+                            .find(|&b_id| filtered_books.iter().any(|(id, _, _)| *id == b_id)))
+                    })
+                    .ok()
+                    .flatten();
+
+                active_book_id.and_then(|b_id| {
+                    ebook_db::ProgressRepository::get_progress(&conn, b_id)
+                        .ok()
+                        .flatten()
+                        .map(|(last_pos, perc, _)| {
+                            let parts: Vec<&str> = last_pos.split(':').collect();
+                            let chapter_idx = if parts.len() == 2 {
+                                parts[0].parse::<usize>().unwrap_or(0)
+                            } else {
+                                0
+                            };
+                            (b_id, perc, chapter_idx as i32)
+                        })
+                })
+            };
+
             let view = all_books_view::create_all_books_view(
-                &filtered_books, mode,
+                &filtered_books,
+                recent_book_progress,
+                mode,
                 { let on_open = get_cb(); move |idx| { if let Some(&orig) = orig_indices.get(idx) { on_open(orig); } } },
                 { let del = del_cb.clone(); move |id| (*del)(id) },
                 { let fav = fav_cb_getter(); move |id| (*fav)(id) },

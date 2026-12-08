@@ -34,7 +34,7 @@ fn create_cover_widget_sized(
                 .can_shrink(true)
                 .content_fit(gtk4::ContentFit::Contain)
                 .build();
-            
+
             let pic_container = gtk4::ScrolledWindow::builder()
                 .hscrollbar_policy(gtk4::PolicyType::Never)
                 .vscrollbar_policy(gtk4::PolicyType::Never)
@@ -42,7 +42,7 @@ fn create_cover_widget_sized(
                 .height_request(height)
                 .child(&pic)
                 .build();
-            
+
             frame.append(&pic_container);
             return frame.upcast();
         }
@@ -154,7 +154,7 @@ where
     scrolled.upcast()
 }
 
-fn create_reading_banner(
+pub (crate) fn create_reading_banner(
     book: &ParsedBook,
     progress_opt: Option<(f64, i32)>,
     on_open_book: Rc<dyn Fn()>,

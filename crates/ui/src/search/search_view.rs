@@ -37,7 +37,7 @@ where
         .halign(gtk4::Align::Start)
         .css_classes(vec!["title-1".to_string()])
         .build();
-    
+
     let subtitle_text = format!("Найдено книг: {}", books.len());
     let subtitle_label = Label::builder()
         .label(&subtitle_text)

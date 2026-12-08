@@ -1,4 +1,4 @@
-use crate::views::create_book_card;
+use crate::views::{create_book_card, create_reading_banner};
 use adw::prelude::*;
 use ebook_parsers::ParsedBook;
 use gtk4::{Box, FlowBox, Label, Orientation, PolicyType, ScrolledWindow, Widget};
@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 pub fn create_all_books_view<F, D, T>(
     books: &[(i64, bool, ParsedBook)],
+    recent_book_progress: Option<(i64, f64, i32)>,
     filter_mode: &str,
     on_open_book: F,
     on_delete_book: D,
@@ -69,6 +70,24 @@ where
     header_box.append(&subtitle_label);
     content_box.append(&header_box);
 
+    if let Some((recent_id, perc, ch)) = recent_book_progress {
+        if let Some((idx, (_, _, recent_book))) = books
+            .iter()
+            .enumerate()
+            .find(|(_, (id, _, _))| *id == recent_id)
+        {
+            let cb_banner = open_book.clone();
+            let banner = create_reading_banner(
+                recent_book,
+                Some((perc, ch)),
+                Rc::new(move || {
+                    cb_banner(idx);
+                }),
+            );
+            content_box.append(&banner);
+        }
+    }
+
     if books.is_empty() {
         let empty_lbl = Label::builder()
             .label(&empty_text)
@@ -81,14 +100,14 @@ where
         let flow_box = FlowBox::builder()
             .row_spacing(24)
             .column_spacing(20)
-            .homogeneous(true) 
+            .homogeneous(true)
             .halign(gtk4::Align::Start)
             .valign(gtk4::Align::Start)
-            .hexpand(true) 
+            .hexpand(true)
             .vexpand(true)
             .selection_mode(gtk4::SelectionMode::None)
             .min_children_per_line(1)
-            .max_children_per_line(u32::MAX) 
+            .max_children_per_line(u32::MAX)
             .build();
 
         let styles = [
