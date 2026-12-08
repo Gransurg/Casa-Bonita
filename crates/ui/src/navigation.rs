@@ -20,16 +20,17 @@ pub fn setup_navigation(
 
     Rc::new(move |nav_id: &'static str| {
         match nav_id {
-            "home" | "recent" => {
-                *selected_idx_ref.borrow_mut() = if nav_id == "recent" { 1 } else { 0 };
+            "home" => {
+                *selected_idx_ref.borrow_mut() = 0;
                 if let Some(refresh) = refresh_lib_cell.borrow().as_ref() {
                     refresh();
                 }
                 stack_ref.set_visible_child_name("library");
             }
-            "all" | "favorite" | "read" => {
+            "all" | "recent" | "favorite" | "read" => {
                 let idx = match nav_id {
                     "all" => 0,
+                    "recent" => 1,
                     "favorite" => 2,
                     "read" => 3,
                     _ => 0,

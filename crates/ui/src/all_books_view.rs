@@ -160,7 +160,13 @@ where
             Err(_) => std::collections::HashMap::new(),
         };
 
-        let sorted_books = sort_books_with_timestamps(books, sort_mode, &added_timestamps);
+        let effective_sort = if filter_mode == "recent" {
+            SortMode::RecentRead
+        } else {
+            sort_mode
+        };
+
+        let sorted_books = sort_books_with_timestamps(books, effective_sort, &added_timestamps);
         let (limited_books, total) =
             apply_view_mode_limit(sorted_books, view_mode, COMPACT_BOOKS_LIMIT);
         total_count = total;

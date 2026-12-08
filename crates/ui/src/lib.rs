@@ -345,6 +345,21 @@ fn build_ui(app: &Application) {
                     let filtered: Vec<_> = b_list.iter().enumerate().filter(|(_, (_, is_fav, _))| *is_fav).map(|(i, item)| (i, item.clone())).collect();
                     (filtered.iter().map(|(i, _)| *i).collect(), filtered.into_iter().map(|(_, item)| item).collect())
                 }
+                "recent" => {
+                    let recent_ids: Vec<i64> = {
+                        let conn = db_conn_ref.borrow();
+                        conn.prepare("SELECT book_id FROM reading_progress ORDER BY last_read_at DESC")
+                            .and_then(|mut stmt| stmt.query_map([], |row| row.get(0)).map(|rows| rows.filter_map(Result::ok).collect()))
+                            .unwrap_or_default()
+                    };
+                    let mut filtered: Vec<(usize, &(i64, bool, ebook_parsers::ParsedBook))> = Vec::new();
+                    for b_id in &recent_ids {
+                        if let Some((i, item)) = b_list.iter().enumerate().find(|(_, (id, _, _))| id == b_id) {
+                            filtered.push((i, item));
+                        }
+                    }
+                    (filtered.iter().map(|(i, _)| *i).collect(), filtered.into_iter().map(|(_, item)| item.clone()).collect())
+                }
                 "read" => {
                     let read_ids: Vec<i64> = {
                         let conn = db_conn_ref.borrow();

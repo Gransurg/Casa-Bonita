@@ -5,10 +5,11 @@ use std::rc::Rc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortMode {
-    AddedDesc, 
+    RecentRead,
+    AddedDesc,
     AddedAsc,
-    TitleAsc,  
-    TitleDesc, 
+    TitleAsc,
+    TitleDesc,
 }
 
 impl SortMode {
@@ -21,6 +22,7 @@ impl SortMode {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::RecentRead => "По времени открытия",
             Self::AddedDesc => "По дате добавления",
             Self::AddedAsc => "Сначала старые",
             Self::TitleAsc => "По названию (А–Я)",
@@ -52,6 +54,8 @@ pub fn sort_books_with_timestamps(
         .collect();
 
     match mode {
+        SortMode::RecentRead => {
+        }
         SortMode::AddedDesc => {
             items.sort_by(|a, b| {
                 let ts_a = added_timestamps.get(&a.1).copied().unwrap_or(a.1);
@@ -93,7 +97,6 @@ pub fn sort_books_with_timestamps(
     items
 }
 
-
 pub fn create_sort_filter_dropdown<F>(current_mode: SortMode, on_change: F) -> DropDown
 where
     F: Fn(SortMode) + 'static,
@@ -101,9 +104,15 @@ where
     let labels: Vec<&str> = SortMode::ALL.iter().map(|m| m.label()).collect();
     let string_list = StringList::new(&labels);
 
+    let selected_idx = if SortMode::ALL.contains(&current_mode) {
+        current_mode.to_index()
+    } else {
+        SortMode::AddedDesc.to_index()
+    };
+
     let dropdown = DropDown::builder()
         .model(&string_list)
-        .selected(current_mode.to_index())
+        .selected(selected_idx)
         .valign(gtk4::Align::Center)
         .css_classes(vec!["sort-filter-dropdown".to_string()])
         .build();
