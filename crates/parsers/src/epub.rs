@@ -139,60 +139,85 @@ impl EpubParser {
     }
 
     /// Простейшая очистка XHTML/HTML от тегов для получения чистого текста
-    fn clean_html_tags(html: &str) -> String {
-        let mut result = String::with_capacity(html.len());
-        let mut in_tag = false;
-        let mut in_style_or_script = false;
-        let mut tag_name = String::new();
+fn clean_html_tags(html: &str) -> String {
+    let mut result = String::new();
+    let mut in_tag = false;
+    let mut in_style_or_script = false;
+    let mut tag_name = String::new();
+    let chars: Vec<char> = html.chars().collect();
+    let mut i = 0;
 
-        let chars: Vec<char> = html.chars().collect();
-        let mut i = 0;
-        while i < chars.len() {
-            let c = chars[i];
-            if c == '<' {
-                in_tag = true;
-                tag_name.clear();
-                i += 1;
-                if i + 5 < chars.len() {
-                    let slice: String = chars[i..i + 5].iter().collect();
-                    if slice.eq_ignore_ascii_case("style") || slice.eq_ignore_ascii_case("scrip") {
-                        in_style_or_script = true;
-                    }
-                }
-                if i + 7 < chars.len() {
-                    let slice: String = chars[i..i + 7].iter().collect();
-                    if slice.eq_ignore_ascii_case("/style") || slice.eq_ignore_ascii_case("/scrip") {
-                        in_style_or_script = false;
-                    }
-                }
-                continue;
-            }
+    while i < chars.len() {
+        let c = chars[i];
 
-            if c == '>' {
-                in_tag = false;
-                i += 1;
-                continue;
-            }
-
-            if in_tag {
-                if !c.is_whitespace() && tag_name.len() < 10 {
-                    tag_name.push(c.to_ascii_lowercase());
-                }
-            } else if !in_style_or_script {
-                result.push(c);
-            }
-
+        if c == '<' {
+            in_tag = true;
+            tag_name.clear();
             i += 1;
+            continue;
         }
 
-        result
-            .replace("&nbsp;", " ")
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&apos;", "'")
+        if c == '>' {
+            in_tag = false;
+            if tag_name == "/style" || tag_name == "/script" {
+                in_style_or_script = false;
+            }
+            tag_name.clear();
+            i += 1;
+            continue;
+        }
+
+        if in_tag {
+            if !c.is_whitespace() && tag_name.len() < 16 {
+                tag_name.push(c.to_ascii_lowercase());
+                if tag_name == "style" || tag_name == "script" {
+                    in_style_or_script = true;
+                }
+            }
+            i += 1;
+            continue;
+        }
+
+        if in_style_or_script {
+            i += 1;
+            continue;
+        }
+
+        if c == '&' {
+            let rest: String = chars[i..].iter().take(10).collect();
+            if rest.starts_with("&nbsp;") {
+                result.push(' ');
+                i += 6;
+                continue;
+            } else if rest.starts_with("&amp;") {
+                result.push('&');
+                i += 5;
+                continue;
+            } else if rest.starts_with("&lt;") {
+                result.push('<');
+                i += 4;
+                continue;
+            } else if rest.starts_with("&gt;") {
+                result.push('>');
+                i += 4;
+                continue;
+            } else if rest.starts_with("&quot;") {
+                result.push('"');
+                i += 6;
+                continue;
+            } else if rest.starts_with("&apos;") {
+                result.push('\'');
+                i += 6;
+                continue;
+            }
+        }
+
+        result.push(c);
+        i += 1;
     }
+
+    result
+}
 }
 
 impl Default for EpubParser {
