@@ -133,3 +133,46 @@ impl BookParser for TxtParser {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn extract_title_trims_stem_and_falls_back_when_empty() {
+        assert_eq!(
+            TxtParser::extract_title(Path::new("/books/  Война и мир .txt")),
+            "Война и мир"
+        );
+        assert_eq!(
+            TxtParser::extract_title(Path::new("/books/   .txt")),
+            "Без названия"
+        );
+        assert_eq!(
+            TxtParser::extract_title(&PathBuf::new()),
+            "Без названия"
+        );
+    }
+
+    #[test]
+    fn decode_bytes_supports_utf8_and_windows_1251() {
+        let utf8_bytes = "Привет, мир!".as_bytes().to_vec();
+        assert_eq!(TxtParser::decode_bytes(utf8_bytes).unwrap(), "Привет, мир!");
+
+        let (win1251_cow, _, had_errors) = encoding_rs::WINDOWS_1251.encode("Глава первая");
+        assert!(!had_errors);
+        let decoded = TxtParser::decode_bytes(win1251_cow.into_owned()).unwrap();
+        assert_eq!(decoded, "Глава первая");
+    }
+
+    #[test]
+    fn parser_format_and_can_parse_check_extension() {
+        let parser = TxtParser::new();
+        assert_eq!(parser.format(), BookFormat::Txt);
+        assert!(parser.can_parse(Path::new("book.txt")));
+        assert!(parser.can_parse(Path::new("BOOK.TXT")));
+        assert!(!parser.can_parse(Path::new("book.fb2")));
+        assert!(!parser.can_parse(Path::new("book")));
+    }
+}
