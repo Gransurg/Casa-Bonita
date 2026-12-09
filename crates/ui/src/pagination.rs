@@ -36,3 +36,51 @@ pub fn estimate_remaining_minutes(pages: &[Vec<String>], current_page_idx: usize
 
     remaining_words.div_ceil(WORDS_PER_MINUTE).max(1)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paginate_empty_or_whitespace_returns_single_empty_page() {
+        assert_eq!(paginate_chapter_content(""), vec![Vec::<String>::new()]);
+        assert_eq!(paginate_chapter_content("   \n\t\n  "), vec![Vec::<String>::new()]);
+    }
+
+    #[test]
+    fn paginate_trims_paragraphs_skips_blank_lines_and_chunks_by_limit() {
+        let total_lines = PARAGRAPHS_PER_PAGE + 7;
+        let input = (0..total_lines)
+            .map(|i| {
+                if i % 5 == 0 {
+                    format!("   \n  Абзац {i}  \n   ")
+                } else {
+                    format!("  Абзац {i}  ")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        let pages = paginate_chapter_content(&input);
+        assert_eq!(pages.len(), 2);
+        assert_eq!(pages[0].len(), PARAGRAPHS_PER_PAGE);
+        assert_eq!(pages[1].len(), 7);
+        assert_eq!(pages[0][0], "Абзац 0");
+        assert_eq!(pages[1][6], format!("Абзац {}", total_lines - 1));
+    }
+
+    #[test]
+    fn estimate_remaining_minutes_handles_edge_cases_and_rounds_up() {
+        let pages = vec![
+            vec!["слово ".repeat(WORDS_PER_MINUTE)],
+            vec!["слово ".repeat(5)],
+        ];
+
+        assert_eq!(estimate_remaining_minutes(&pages, 0), 2);
+        assert_eq!(estimate_remaining_minutes(&pages, 1), 1);
+        assert_eq!(estimate_remaining_minutes(&pages, 2), 0);
+
+        let empty_word_pages = vec![vec!["   ".to_string(), "\t\n".to_string()]];
+        assert_eq!(estimate_remaining_minutes(&empty_word_pages, 0), 0);
+    }
+}
