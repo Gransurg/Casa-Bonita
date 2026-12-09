@@ -287,3 +287,105 @@ impl BookParser for Fb2Parser {
         })
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::Engine;
+
+    #[test]
+    fn extract_metadata_parses_title_and_author_with_fallbacks() {
+        let xml_full = r#"<FictionBook><description><title-info>
+            <book-title>  Мастер и Маргарита  </book-title>
+            <author><first-name>Михаил</first-name><last-name>Булгаков</last-name></author>
+        </title-info></description></FictionBook>"#;
+        let doc_full = Document::parse(xml_full).unwrap();
+        assert_eq!(
+            Fb2Parser::extract_metadata(&doc_full),
+            ("Мастер и Маргарита".to_string(), "Михаил Булгаков".to_string())
+        );
+
+        let xml_empty = r#"<FictionBook><description><title-info/></description></FictionBook>"#;
+        let doc_empty = Document::parse(xml_empty).unwrap();
+        assert_eq!(
+            Fb2Parser::extract_metadata(&doc_empty),
+            ("Без названия".to_string(), "Неизвестный автор".to_string())
+        );
+    }
+
+    #[test]
+    fn section_title_text_and_note_helpers_work_as_expected() {
+        let xml = r#"<FictionBook>
+            <body name="notes">
+                <section id="n1">
+                    <title><p>1</p></title>
+                    <p>Первое примечание.</p>
+                    <p>Вторая строка.</p>
+                </section>
+            </body>
+            <body>
+                <section id="ch1">
+                    <p>Обычный абзац.</p>
+                </section>
+            </body>
+        </FictionBook>"#;
+        let doc = Document::parse(xml).unwrap();
+
+        let bodies: Vec<Node<'_, '_>> = doc
+            .descendants()
+            .filter(|n| n.has_tag_name("body"))
+            .collect();
+        assert!(Fb2Parser::is_note_body(bodies[0]));
+        assert!(!Fb2Parser::is_note_body(bodies[1]));
+
+        let sections: Vec<Node<'_, '_>> = doc
+            .descendants()
+            .filter(|n| n.has_tag_name("section"))
+            .collect();
+        let note_title = Fb2Parser::extract_section_title(sections[0], 0);
+        assert_eq!(note_title, "1");
+        assert!(Fb2Parser::is_numeric_note_title(&note_title));
+        assert!(!Fb2Parser::is_numeric_note_title("Глава 1"));
+
+        assert_eq!(
+            Fb2Parser::collect_section_text(sections[0]),
+            "1\nПервое примечание.\nВторая строка.\n"
+        );
+        assert_eq!(Fb2Parser::extract_section_title(sections[1], 2), "Глава 3");
+        assert_eq!(Fb2Parser::collect_section_text(sections[1]), "Обычный абзац.\n");
+    }
+
+    #[test]
+    fn extract_cover_decodes_base64_binary() {
+        let raw_img = b"PNG-FAKE-DATA";
+        let encoded = base64::engine::general_purpose::STANDARD.encode(raw_img);
+        let xml = format!(
+            r##"<FictionBook>
+                <description><title-info>
+                    <coverpage><image lhref="#cover.png"/></coverpage>
+                </title-info></description>
+                <binary id="cover.png" content-type="image/png">
+                    {encoded}
+                </binary>
+            </FictionBook>"##
+        );
+        let doc = Document::parse(&xml).unwrap();
+        assert_eq!(Fb2Parser::extract_cover(&doc), Some(raw_img.to_vec()));
+    }
+
+    #[test]
+    fn decode_xml_bytes_and_can_parse_work_for_fb2() {
+        let (win_cow, _, had_errors) =
+            encoding_rs::WINDOWS_1251.encode("<?xml version=\"1.0\" encoding=\"windows-1251\"?><root>Привет</root>");
+        assert!(!had_errors);
+        let decoded = Fb2Parser::decode_xml_bytes(win_cow.into_owned()).unwrap();
+        assert!(decoded.contains("Привет"));
+
+        let parser = Fb2Parser::new();
+        assert_eq!(parser.format(), BookFormat::Fb2);
+        assert!(parser.can_parse(Path::new("book.fb2")));
+        assert!(parser.can_parse(Path::new("BOOK.FB2")));
+        assert!(!parser.can_parse(Path::new("book.epub")));
+    }
+}
