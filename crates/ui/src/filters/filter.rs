@@ -125,3 +125,66 @@ where
 
     dropdown
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ebook_core::BookFormat;
+
+    fn sample_book(title: &str) -> ParsedBook {
+        ParsedBook {
+            title: title.to_string(),
+            author: "Автор".to_string(),
+            language: Some("ru".to_string()),
+            format: BookFormat::Txt,
+            chapters: Vec::new(),
+            cover: None,
+        }
+    }
+
+    #[test]
+    fn sort_mode_index_roundtrip_and_fallback() {
+        for (idx, &mode) in SortMode::ALL.iter().enumerate() {
+            let u_idx = idx as u32;
+            assert_eq!(SortMode::from_index(u_idx), mode);
+            assert_eq!(mode.to_index(), u_idx);
+        }
+
+        assert_eq!(SortMode::from_index(999), SortMode::AddedDesc);
+        assert_eq!(SortMode::RecentRead.to_index(), 0);
+    }
+
+    #[test]
+    fn sort_books_with_timestamps_orders_correctly() {
+        let books = vec![
+            (1_i64, false, sample_book("Бета")),
+            (2_i64, true, sample_book("альфа")),
+            (3_i64, false, sample_book("Гамма")),
+        ];
+
+        let mut timestamps = HashMap::new();
+        timestamps.insert(1_i64, 100_i64);
+        timestamps.insert(2_i64, 300_i64);
+
+        let recent = sort_books_with_timestamps(&books, SortMode::RecentRead, &timestamps);
+        let recent_ids: Vec<i64> = recent.iter().map(|(_, id, _, _)| *id).collect();
+        assert_eq!(recent_ids, vec![1, 2, 3]);
+
+        let added_desc = sort_books_with_timestamps(&books, SortMode::AddedDesc, &timestamps);
+        let desc_ids: Vec<i64> = added_desc.iter().map(|(_, id, _, _)| *id).collect();
+        assert_eq!(desc_ids, vec![2, 1, 3]);
+
+        let added_asc = sort_books_with_timestamps(&books, SortMode::AddedAsc, &timestamps);
+        let asc_ids: Vec<i64> = added_asc.iter().map(|(_, id, _, _)| *id).collect();
+        assert_eq!(asc_ids, vec![3, 1, 2]);
+
+        let title_asc = sort_books_with_timestamps(&books, SortMode::TitleAsc, &timestamps);
+        let title_asc_ids: Vec<i64> = title_asc.iter().map(|(_, id, _, _)| *id).collect();
+        assert_eq!(title_asc_ids, vec![2, 1, 3]);
+
+        let title_desc = sort_books_with_timestamps(&books, SortMode::TitleDesc, &timestamps);
+        let title_desc_ids: Vec<i64> = title_desc.iter().map(|(_, id, _, _)| *id).collect();
+        assert_eq!(title_desc_ids, vec![3, 1, 2]);
+    }
+}
+

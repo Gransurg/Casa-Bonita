@@ -74,3 +74,33 @@ pub fn apply_view_mode_limit<T>(items: Vec<T>, mode: BooksViewMode, compact_limi
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn view_mode_default_is_grid_all() {
+        assert_eq!(BooksViewMode::default(), BooksViewMode::GridAll);
+    }
+
+    #[test]
+    fn apply_view_mode_limit_respects_mode_and_total() {
+        let items = vec!["a", "b", "c", "d"];
+
+        let (all_items, all_total) =
+            apply_view_mode_limit(items.clone(), BooksViewMode::GridAll, 2);
+        assert_eq!(all_items, vec!["a", "b", "c", "d"]);
+        assert_eq!(all_total, 4);
+
+        let (compact_items, compact_total) =
+            apply_view_mode_limit(items.clone(), BooksViewMode::CompactPartial, 2);
+        assert_eq!(compact_items, vec!["a", "b"]);
+        assert_eq!(compact_total, 4);
+
+        let (zero_items, zero_total) =
+            apply_view_mode_limit(items, BooksViewMode::CompactPartial, 0);
+        assert!(zero_items.is_empty());
+        assert_eq!(zero_total, 4);
+    }
+}

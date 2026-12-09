@@ -48,3 +48,38 @@ impl ReadingProgress {
         (self.percentage * 100.0).round().clamp(0.0, 100.0) as u8
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_accepts_valid_progress_and_rounds_percentage() {
+        let p = ReadingProgress::new("book-1", 2, 5, 20, 0.254, 1_700_000_000).unwrap();
+        assert_eq!(p.book_id, "book-1");
+        assert_eq!(p.chapter_index, 2);
+        assert_eq!(p.current_page, 5);
+        assert_eq!(p.total_pages, 20);
+        assert_eq!(p.minutes_left_in_chapter, None);
+        assert_eq!(p.updated_at, 1_700_000_000);
+        assert_eq!(p.percentage_percent(), 25);
+
+        let p_round_up = ReadingProgress::new("book-1", 2, 10, 20, 0.256, 1_700_000_100).unwrap();
+        assert_eq!(p_round_up.percentage_percent(), 26);
+    }
+
+    #[test]
+    fn new_rejects_out_of_range_page_or_percentage() {
+        let err_page = ReadingProgress::new("book-1", 0, 11, 10, 0.5, 1_700_000_000);
+        assert!(matches!(err_page, Err(CoreError::InvalidProgress(_))));
+
+        let err_neg = ReadingProgress::new("book-1", 0, 1, 10, -0.01, 1_700_000_000);
+        assert!(matches!(err_neg, Err(CoreError::InvalidProgress(_))));
+
+        let err_over = ReadingProgress::new("book-1", 0, 1, 10, 1.01, 1_700_000_000);
+        assert!(matches!(err_over, Err(CoreError::InvalidProgress(_))));
+
+        let err_nan = ReadingProgress::new("book-1", 0, 1, 10, f64::NAN, 1_700_000_000);
+        assert!(matches!(err_nan, Err(CoreError::InvalidProgress(_))));
+    }
+}

@@ -62,3 +62,53 @@ impl ReadingService {
         Some(minutes.max(1))
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calculate_percentage_handles_valid_and_invalid_inputs() {
+        let ratio = ReadingService::calculate_percentage(5, 20).unwrap();
+        assert!((ratio - 0.25).abs() < f64::EPSILON);
+
+        let err_zero = ReadingService::calculate_percentage(1, 0);
+        assert!(matches!(err_zero, Err(CoreError::InvalidProgress(_))));
+
+        let err_gt = ReadingService::calculate_percentage(21, 20);
+        assert!(matches!(err_gt, Err(CoreError::InvalidProgress(_))));
+    }
+
+    #[test]
+    fn step_page_clamps_bounds_and_preserves_minutes_left() {
+        let mut initial = ReadingProgress::new("book-42", 1, 5, 10, 0.5, 1_700_000_000).unwrap();
+        initial.minutes_left_in_chapter = Some(12);
+
+        let forward = ReadingService::step_page(&initial, 3, 1_700_000_010).unwrap();
+        assert_eq!(forward.current_page, 8);
+        assert!((forward.percentage - 0.8).abs() < f64::EPSILON);
+        assert_eq!(forward.minutes_left_in_chapter, Some(12));
+        assert_eq!(forward.updated_at, 1_700_000_010);
+
+        let clamped_end = ReadingService::step_page(&initial, 50, 1_700_000_020).unwrap();
+        assert_eq!(clamped_end.current_page, 10);
+        assert!((clamped_end.percentage - 1.0).abs() < f64::EPSILON);
+
+        let clamped_start = ReadingService::step_page(&initial, -50, 1_700_000_030).unwrap();
+        assert_eq!(clamped_start.current_page, 1);
+        assert!((clamped_start.percentage - 0.1).abs() < f64::EPSILON);
+
+        let zero_total = ReadingProgress::new("book-42", 1, 0, 0, 0.0, 1_700_000_000).unwrap();
+        let err = ReadingService::step_page(&zero_total, 1, 1_700_000_040);
+        assert!(matches!(err, Err(CoreError::InvalidProgress(_))));
+    }
+
+    #[test]
+    fn estimate_minutes_left_rounds_up_and_handles_zeros() {
+        assert_eq!(ReadingService::estimate_minutes_left(0, 45), Some(0));
+        assert_eq!(ReadingService::estimate_minutes_left(5, 0), Some(0));
+        assert_eq!(ReadingService::estimate_minutes_left(1, 20), Some(1));
+        assert_eq!(ReadingService::estimate_minutes_left(2, 35), Some(2));
+    }
+}
