@@ -22,7 +22,12 @@ pub fn create_reader_view<F>(
     db_conn: Rc<RefCell<rusqlite::Connection>>,
     appearance: Rc<RefCell<AppearanceSettings>>,
     on_back_to_shelf: F,
-) -> (Widget, Rc<dyn Fn()>, Rc<dyn Fn(usize, usize, Option<String>)>)
+) -> (
+    Widget,
+    Rc<dyn Fn()>,
+    Rc<dyn Fn(usize, usize, Option<String>)>,
+    Rc<dyn Fn()>,
+)
 where
     F: Fn() + 'static + Clone,
 {
@@ -380,5 +385,19 @@ where
         })
     };
 
-    (layout.root.upcast(), refresh_cb, on_jump_to_note)
+    let toggle_sidebar_cb: Rc<dyn Fn()> = {
+        let sb_slot = sidebar_slot.clone();
+        Rc::new(move || {
+            if let Some(sb) = sb_slot.borrow().as_ref() {
+                sb.toggle();
+            }
+        })
+    };
+
+    (
+        layout.root.upcast(),
+        refresh_cb,
+        on_jump_to_note,
+        toggle_sidebar_cb,
+    )
 }

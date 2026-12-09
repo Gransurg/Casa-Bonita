@@ -1,24 +1,24 @@
 mod all_books_view;
 mod filters;
+mod handlers;
+mod header;
+mod navigation;
+pub mod notes;
 mod pagination;
 pub mod reader_zone;
-pub mod notes;
+mod regauth;
 pub mod search;
 pub mod setting;
 mod sidebar;
-mod views;
-mod regauth;
-mod handlers;
-mod header;
 mod state;
-mod navigation;
+mod views;
 mod window;
 
 use adw::prelude::*;
 use adw::{Application, ApplicationWindow};
 use filters::{BooksViewMode, SortMode};
-use regauth::{create_auth_view, create_register_view};
 use gtk4::{Orientation, Stack, Widget};
+use regauth::{create_auth_view, create_register_view};
 use sidebar::SidebarRecentBook;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -29,7 +29,9 @@ pub fn run_app() -> adw::glib::ExitCode {
         .build();
 
     app.connect_startup(|_| window::load_css());
-    app.connect_activate(|app| { build_ui(app); });
+    app.connect_activate(|app| {
+        build_ui(app);
+    });
     app.run()
 }
 
@@ -52,6 +54,7 @@ fn build_ui(app: &Application) {
     };
 
     let app_state = state::AppState::new(db_conn);
+    let toggle_reader_sidebar: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
 
     let (window, dynamic_css_provider, root_box, main_area) =
         window::create_main_window(app, &app_state.appearance_state.borrow());
@@ -78,14 +81,16 @@ fn build_ui(app: &Application) {
         &views_stack,
         &sidebar_container,
         app_state.refresh_reader.clone(),
+        toggle_reader_sidebar.clone(),
         app_state.search_query.clone(),
         app_state.refresh_search.clone(),
         &initial_display_name,
     );
     main_area.append(&header_bar);
 
-    let add_callback_cell: Rc<RefCell<Option<Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))>>>> =
-        Rc::new(RefCell::new(None));
+    let add_callback_cell: Rc<
+        RefCell<Option<Rc<dyn Fn((ebook_parsers::ParsedBook, std::path::PathBuf))>>>,
+    > = Rc::new(RefCell::new(None));
     let open_book_handler: Rc<RefCell<Option<Rc<dyn Fn(usize)>>>> = Rc::new(RefCell::new(None));
 
     let get_open_cb = {
@@ -104,7 +109,11 @@ fn build_ui(app: &Application) {
 
         *toggle_favorite_handler.borrow_mut() = Some(Rc::new(move |book_id: i64| {
             let new_state_int;
-            if let Some((_, is_fav, _)) = books_fav.borrow_mut().iter_mut().find(|(id, _, _)| *id == book_id) {
+            if let Some((_, is_fav, _)) = books_fav
+                .borrow_mut()
+                .iter_mut()
+                .find(|(id, _, _)| *id == book_id)
+            {
                 *is_fav = !*is_fav;
                 new_state_int = if *is_fav { 1 } else { 0 };
             } else {
@@ -112,11 +121,16 @@ fn build_ui(app: &Application) {
             }
 
             let conn = db_conn_fav.borrow();
-            let _ = conn.execute("UPDATE books SET is_favorite = ?1 WHERE id = ?2", rusqlite::params![new_state_int, book_id]);
+            let _ = conn.execute(
+                "UPDATE books SET is_favorite = ?1 WHERE id = ?2",
+                rusqlite::params![new_state_int, book_id],
+            );
             drop(conn);
 
             handlers::refresh_all_views(&ref_lib_fav, &ref_all_fav, &ref_search_fav, &|| {
-                if let Some(f) = update_sb_fav.borrow().as_ref() { f(); }
+                if let Some(f) = update_sb_fav.borrow().as_ref() {
+                    f();
+                }
             });
         }));
     }
@@ -146,7 +160,9 @@ fn build_ui(app: &Application) {
 
             let dialog = adw::AlertDialog::new(
                 Some("Удалить книгу?"),
-                Some("Вы действительно хотите удалить эту книгу из библиотеки? Прогресс чтения также будет удален."),
+                Some(
+                    "Вы действительно хотите удалить эту книгу из библиотеки? Прогресс чтения также будет удален.",
+                ),
             );
             dialog.add_response("cancel", "Отмена");
             dialog.add_response("delete", "Удалить");
@@ -156,12 +172,20 @@ fn build_ui(app: &Application) {
             dialog.connect_response(None, move |dlg, response| {
                 if response == "delete" {
                     let conn = db_conn_ref.borrow();
-                    let _ = conn.execute("DELETE FROM books WHERE id = ?1", rusqlite::params![book_id]);
-                    let _ = conn.execute("DELETE FROM reading_progress WHERE book_id = ?1", rusqlite::params![book_id]);
+                    let _ = conn.execute(
+                        "DELETE FROM books WHERE id = ?1",
+                        rusqlite::params![book_id],
+                    );
+                    let _ = conn.execute(
+                        "DELETE FROM reading_progress WHERE book_id = ?1",
+                        rusqlite::params![book_id],
+                    );
                     drop(conn);
 
                     books_ref.borrow_mut().retain(|(id, _, _)| *id != book_id);
-                    if let Some(f) = update_sb_inner.borrow().as_ref() { f(); }
+                    if let Some(f) = update_sb_inner.borrow().as_ref() {
+                        f();
+                    }
 
                     handlers::refresh_all_views(&refresh_cell, &refresh_all, &refresh_search, &|| {});
                 }
@@ -181,8 +205,12 @@ fn build_ui(app: &Application) {
                 return;
             }
             *sort_mode_ref.borrow_mut() = new_mode;
-            if let Some(f) = ref_lib.borrow().as_ref() { f(); }
-            if let Some(f) = ref_all.borrow().as_ref() { f(); }
+            if let Some(f) = ref_lib.borrow().as_ref() {
+                f();
+            }
+            if let Some(f) = ref_all.borrow().as_ref() {
+                f();
+            }
         })
     };
 
@@ -195,7 +223,9 @@ fn build_ui(app: &Application) {
                 return;
             }
             *books_view_mode_ref.borrow_mut() = new_mode;
-            if let Some(f) = ref_all.borrow().as_ref() { f(); }
+            if let Some(f) = ref_all.borrow().as_ref() {
+                f();
+            }
         })
     };
 
@@ -220,7 +250,9 @@ fn build_ui(app: &Application) {
 
         Rc::new(move || {
             let was_visible = sidebar_box.is_visible();
-            while let Some(child) = sidebar_box.first_child() { sidebar_box.remove(&child); }
+            while let Some(child) = sidebar_box.first_child() {
+                sidebar_box.remove(&child);
+            }
 
             let current_books = books_ref.borrow();
             let current_count = current_books.len();
@@ -229,10 +261,16 @@ fn build_ui(app: &Application) {
             let (recent_count, read_count, recent_ids) = {
                 let conn = db_conn_ref.borrow();
                 let recent = conn
-                    .query_row("SELECT COUNT(*) FROM reading_progress", [], |row| row.get::<_, i64>(0))
+                    .query_row("SELECT COUNT(*) FROM reading_progress", [], |row| {
+                        row.get::<_, i64>(0)
+                    })
                     .unwrap_or(0) as usize;
                 let read = conn
-                    .query_row("SELECT COUNT(*) FROM reading_progress WHERE percentage >= 99.9", [], |row| row.get::<_, i64>(0))
+                    .query_row(
+                        "SELECT COUNT(*) FROM reading_progress WHERE percentage >= 99.9",
+                        [],
+                        |row| row.get::<_, i64>(0),
+                    )
                     .unwrap_or(0) as usize;
                 let ids: Vec<i64> = conn
                     .prepare("SELECT book_id FROM reading_progress ORDER BY last_read_at DESC LIMIT 3")
@@ -294,7 +332,9 @@ fn build_ui(app: &Application) {
     *app_state.refresh_library.borrow_mut() = {
         let ref_for_cell = refresh_library_fn.clone();
         let get_cb_for_cell = get_open_cb.clone();
-        Some(Rc::new(move || { ref_for_cell(get_cb_for_cell()); }))
+        Some(Rc::new(move || {
+            ref_for_cell(get_cb_for_cell());
+        }))
     };
 
     {
@@ -307,6 +347,7 @@ fn build_ui(app: &Application) {
         let refresh_reader_for_open = app_state.refresh_reader.clone();
         let active_jump_cell = app_state.active_reader_jump.clone();
         let app_state_for_open = app_state.appearance_state.clone();
+        let toggle_reader_cell = toggle_reader_sidebar.clone();
 
         *open_book_handler.borrow_mut() = Some(Rc::new(move |book_index: usize| {
             let b_list = books_for_reader.borrow();
@@ -320,22 +361,34 @@ fn build_ui(app: &Application) {
                 let update_sb_inner = update_sb_reader.clone();
                 let cell_for_back = refresh_reader_for_open.clone();
                 let jump_cell_back = active_jump_cell.clone();
+                let toggle_cell_back = toggle_reader_cell.clone();
 
-                let (reader, refresh_cb, jump_cb) = reader_zone::create_reader_view(
-                    &book, b_id, db_conn_for_open.clone(), app_state_for_open.clone(),
+                let (reader, refresh_cb, jump_cb, toggle_sidebar_cb) = reader_zone::create_reader_view(
+                    &book,
+                    b_id,
+                    db_conn_for_open.clone(),
+                    app_state_for_open.clone(),
                     move || {
                         sidebar_b.set_visible(true);
-                        if let Some(f) = update_sb_inner.borrow().as_ref() { f(); }
-                        if let Some(refresh_rc) = ref_cell_inner.borrow().as_ref() { refresh_rc(); }
+                        if let Some(f) = update_sb_inner.borrow().as_ref() {
+                            f();
+                        }
+                        if let Some(refresh_rc) = ref_cell_inner.borrow().as_ref() {
+                            refresh_rc();
+                        }
                         *cell_for_back.borrow_mut() = None;
                         *jump_cell_back.borrow_mut() = None;
+                        *toggle_cell_back.borrow_mut() = None;
                     },
                 );
 
                 *refresh_reader_for_open.borrow_mut() = Some(refresh_cb);
                 *active_jump_cell.borrow_mut() = Some((b_id, jump_cb));
+                *toggle_reader_cell.borrow_mut() = Some(toggle_sidebar_cb);
 
-                if let Some(old) = stack_for_reader.child_by_name("reader") { stack_for_reader.remove(&old); }
+                if let Some(old) = stack_for_reader.child_by_name("reader") {
+                    stack_for_reader.remove(&old);
+                }
                 stack_for_reader.add_named(&reader, Some("reader"));
                 sidebar_for_reader.set_visible(false);
                 stack_for_reader.set_visible_child_name("reader");
@@ -344,7 +397,9 @@ fn build_ui(app: &Application) {
     }
 
     let _ = crate::notes::create_header_bookmarks_popover(
-        &bookmarks_btn, app_state.db_conn.clone(), app_state.books.clone(),
+        &bookmarks_btn,
+        app_state.db_conn.clone(),
+        app_state.books.clone(),
         {
             let get_cb = get_open_cb.clone();
             let books_ref = app_state.books.clone();
@@ -353,10 +408,20 @@ fn build_ui(app: &Application) {
 
             move |book_idx, chapter_idx, page_idx, highlight_text| {
                 let target_book_id = books_ref.borrow().get(book_idx).map(|(id, _, _)| *id);
-                let already_opened = jump_cell.borrow().as_ref().map(|(opened_id, _)| Some(*opened_id) == target_book_id).unwrap_or(false);
+                let already_opened = jump_cell
+                    .borrow()
+                    .as_ref()
+                    .map(|(opened_id, _)| Some(*opened_id) == target_book_id)
+                    .unwrap_or(false);
 
-                if !already_opened { (get_cb())(book_idx); } else { stack_ref.set_visible_child_name("reader"); }
-                if let Some((_, jump_fn)) = jump_cell.borrow().as_ref() { jump_fn(chapter_idx, page_idx, highlight_text); }
+                if !already_opened {
+                    (get_cb())(book_idx);
+                } else {
+                    stack_ref.set_visible_child_name("reader");
+                }
+                if let Some((_, jump_fn)) = jump_cell.borrow().as_ref() {
+                    jump_fn(chapter_idx, page_idx, highlight_text);
+                }
             }
         },
     );
@@ -382,35 +447,68 @@ fn build_ui(app: &Application) {
             let current_sort = *sort_mode_ref.borrow();
             let current_view_mode = *books_view_mode_ref.borrow();
 
-            let (orig_indices, filtered_books): (Vec<usize>, Vec<(i64, bool, ebook_parsers::ParsedBook)>) = match mode {
+            let (orig_indices, filtered_books): (
+                Vec<usize>,
+                Vec<(i64, bool, ebook_parsers::ParsedBook)>,
+            ) = match mode {
                 "favorite" => {
-                    let filtered: Vec<_> = b_list.iter().enumerate().filter(|(_, (_, is_fav, _))| *is_fav).map(|(i, item)| (i, item.clone())).collect();
-                    (filtered.iter().map(|(i, _)| *i).collect(), filtered.into_iter().map(|(_, item)| item).collect())
+                    let filtered: Vec<_> = b_list
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, (_, is_fav, _))| *is_fav)
+                        .map(|(i, item)| (i, item.clone()))
+                        .collect();
+                    (
+                        filtered.iter().map(|(i, _)| *i).collect(),
+                        filtered.into_iter().map(|(_, item)| item).collect(),
+                    )
                 }
                 "recent" => {
                     let recent_ids: Vec<i64> = {
                         let conn = db_conn_ref.borrow();
                         conn.prepare("SELECT book_id FROM reading_progress ORDER BY last_read_at DESC")
-                            .and_then(|mut stmt| stmt.query_map([], |row| row.get(0)).map(|rows| rows.filter_map(Result::ok).collect()))
+                            .and_then(|mut stmt| {
+                                stmt.query_map([], |row| row.get(0))
+                                    .map(|rows| rows.filter_map(Result::ok).collect())
+                            })
                             .unwrap_or_default()
                     };
-                    let mut filtered: Vec<(usize, &(i64, bool, ebook_parsers::ParsedBook))> = Vec::new();
+                    let mut filtered: Vec<(usize, &(i64, bool, ebook_parsers::ParsedBook))> =
+                        Vec::new();
                     for b_id in &recent_ids {
-                        if let Some((i, item)) = b_list.iter().enumerate().find(|(_, (id, _, _))| id == b_id) {
+                        if let Some((i, item)) =
+                            b_list.iter().enumerate().find(|(_, (id, _, _))| id == b_id)
+                        {
                             filtered.push((i, item));
                         }
                     }
-                    (filtered.iter().map(|(i, _)| *i).collect(), filtered.into_iter().map(|(_, item)| item.clone()).collect())
+                    (
+                        filtered.iter().map(|(i, _)| *i).collect(),
+                        filtered.into_iter().map(|(_, item)| item.clone()).collect(),
+                    )
                 }
                 "read" => {
                     let read_ids: Vec<i64> = {
                         let conn = db_conn_ref.borrow();
-                        conn.prepare("SELECT book_id FROM reading_progress WHERE percentage >= 99.9")
-                            .and_then(|mut stmt| stmt.query_map([], |row| row.get(0)).map(|rows| rows.filter_map(Result::ok).collect()))
-                            .unwrap_or_default()
+                        conn.prepare(
+                            "SELECT book_id FROM reading_progress WHERE percentage >= 99.9",
+                        )
+                        .and_then(|mut stmt| {
+                            stmt.query_map([], |row| row.get(0))
+                                .map(|rows| rows.filter_map(Result::ok).collect())
+                        })
+                        .unwrap_or_default()
                     };
-                    let filtered: Vec<_> = b_list.iter().enumerate().filter(|(_, (id, _, _))| read_ids.contains(id)).map(|(i, item)| (i, item.clone())).collect();
-                    (filtered.iter().map(|(i, _)| *i).collect(), filtered.into_iter().map(|(_, item)| item).collect())
+                    let filtered: Vec<_> = b_list
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, (id, _, _))| read_ids.contains(id))
+                        .map(|(i, item)| (i, item.clone()))
+                        .collect();
+                    (
+                        filtered.iter().map(|(i, _)| *i).collect(),
+                        filtered.into_iter().map(|(_, item)| item).collect(),
+                    )
                 }
                 _ => ((0..b_list.len()).collect(), b_list.clone()),
             };
@@ -450,14 +548,35 @@ fn build_ui(app: &Application) {
                 mode,
                 current_sort,
                 current_view_mode,
-                { let on_open = get_cb(); move |idx| { if let Some(&orig) = orig_indices.get(idx) { on_open(orig); } } },
-                { let del = del_cb.clone(); move |id| (*del)(id) },
-                { let fav = fav_cb_getter(); move |id| (*fav)(id) },
-                { let sort_fn = sort_cb.clone(); move |m| (*sort_fn)(m) },
-                { let view_fn = view_mode_cb.clone(); move |m| (*view_fn)(m) },
+                {
+                    let on_open = get_cb();
+                    move |idx| {
+                        if let Some(&orig) = orig_indices.get(idx) {
+                            on_open(orig);
+                        }
+                    }
+                },
+                {
+                    let del = del_cb.clone();
+                    move |id| (*del)(id)
+                },
+                {
+                    let fav = fav_cb_getter();
+                    move |id| (*fav)(id)
+                },
+                {
+                    let sort_fn = sort_cb.clone();
+                    move |m| (*sort_fn)(m)
+                },
+                {
+                    let view_fn = view_mode_cb.clone();
+                    move |m| (*view_fn)(m)
+                },
             );
 
-            if let Some(old) = stack_ref.child_by_name("all_books") { stack_ref.remove(&old); }
+            if let Some(old) = stack_ref.child_by_name("all_books") {
+                stack_ref.remove(&old);
+            }
             stack_ref.add_named(&view, Some("all_books"));
         }));
     }
@@ -474,7 +593,9 @@ fn build_ui(app: &Application) {
             let q_lower = query_ref.borrow().to_lowercase();
             let b_list = books_ref.borrow();
 
-            let filtered: Vec<_> = b_list.iter().enumerate()
+            let filtered: Vec<_> = b_list
+                .iter()
+                .enumerate()
                 .filter(|(_, (_, _, book))| book.title.to_lowercase().contains(&q_lower))
                 .map(|(i, item)| (i, item.clone()))
                 .collect();
@@ -483,13 +604,29 @@ fn build_ui(app: &Application) {
             let filtered_books: Vec<_> = filtered.into_iter().map(|(_, item)| item).collect();
 
             let view = search::create_search_view(
-                &filtered_books, &query_ref.borrow(),
-                { let on_open = get_cb(); move |idx| { if let Some(&orig) = orig_indices.get(idx) { on_open(orig); } } },
-                { let del = del_cb.clone(); move |id| (*del)(id) },
-                { let fav = fav_cb_getter(); move |id| (*fav)(id) },
+                &filtered_books,
+                &query_ref.borrow(),
+                {
+                    let on_open = get_cb();
+                    move |idx| {
+                        if let Some(&orig) = orig_indices.get(idx) {
+                            on_open(orig);
+                        }
+                    }
+                },
+                {
+                    let del = del_cb.clone();
+                    move |id| (*del)(id)
+                },
+                {
+                    let fav = fav_cb_getter();
+                    move |id| (*fav)(id)
+                },
             );
 
-            if let Some(old) = stack_ref.child_by_name("search_results") { stack_ref.remove(&old); }
+            if let Some(old) = stack_ref.child_by_name("search_results") {
+                stack_ref.remove(&old);
+            }
             stack_ref.add_named(&view, Some("search_results"));
         }));
     }
@@ -505,8 +642,11 @@ fn build_ui(app: &Application) {
         Rc::new(move |(book, file_path)| {
             let model = ebook_core::Book::new(
                 uuid::Uuid::new_v4().to_string(),
-                book.title.clone(), book.author.clone(), book.format,
-                file_path, chrono::Utc::now().timestamp(),
+                book.title.clone(),
+                book.author.clone(),
+                book.format,
+                file_path,
+                chrono::Utc::now().timestamp(),
             );
 
             let conn = conn_ref.borrow();
@@ -516,13 +656,17 @@ fn build_ui(app: &Application) {
             drop(conn);
 
             books_ref.borrow_mut().push((inserted_id, false, book));
-            if let Some(f) = update_sb.borrow().as_ref() { f(); }
+            if let Some(f) = update_sb.borrow().as_ref() {
+                f();
+            }
 
             handlers::refresh_all_views(&ref_lib, &ref_all, &ref_search, &|| {});
         })
     });
 
-    if let Some(f) = app_state.update_sidebar.borrow().as_ref() { f(); }
+    if let Some(f) = app_state.update_sidebar.borrow().as_ref() {
+        f();
+    }
 
     let auth_view = create_auth_view(
         {
@@ -542,12 +686,16 @@ fn build_ui(app: &Application) {
                 let win = win.clone();
 
                 regauth::auth_controller::handle_login(
-                    conn.clone(), email, password,
+                    conn.clone(),
+                    email,
+                    password,
                     move |username| {
                         setting::settings_storage::save_session(&email_saved);
                         lbl.set_text(&username);
                         sb.set_visible(true);
-                        if let Some(f) = ref_lib.borrow().as_ref() { f(); }
+                        if let Some(f) = ref_lib.borrow().as_ref() {
+                            f();
+                        }
                         stack.set_visible_child_name("library");
                     },
                     move |err| {
@@ -558,7 +706,12 @@ fn build_ui(app: &Application) {
                 );
             }
         },
-        { let stack = views_stack.clone(); move || { stack.set_visible_child_name("register"); } },
+        {
+            let stack = views_stack.clone();
+            move || {
+                stack.set_visible_child_name("register");
+            }
+        },
         {
             let stack = views_stack.clone();
             let sb = sidebar_container.clone();
@@ -568,7 +721,9 @@ fn build_ui(app: &Application) {
                 setting::settings_storage::save_session("guest");
                 lbl.set_text("Гость");
                 sb.set_visible(true);
-                if let Some(f) = ref_lib.borrow().as_ref() { f(); }
+                if let Some(f) = ref_lib.borrow().as_ref() {
+                    f();
+                }
                 stack.set_visible_child_name("library");
             }
         },
@@ -593,13 +748,18 @@ fn build_ui(app: &Application) {
                 let win = win.clone();
 
                 regauth::auth_controller::handle_register(
-                    conn.clone(), name, email, password,
+                    conn.clone(),
+                    name,
+                    email,
+                    password,
                     move || {
                         setting::settings_storage::save_session(&email_saved);
                         let name_display = email_saved.split('@').next().unwrap_or(&email_saved);
                         lbl.set_text(name_display);
                         sb.set_visible(true);
-                        if let Some(f) = ref_lib.borrow().as_ref() { f(); }
+                        if let Some(f) = ref_lib.borrow().as_ref() {
+                            f();
+                        }
                         stack.set_visible_child_name("library");
                     },
                     move |err| {
@@ -610,7 +770,12 @@ fn build_ui(app: &Application) {
                 );
             }
         },
-        { let stack = views_stack.clone(); move || { stack.set_visible_child_name("auth"); } },
+        {
+            let stack = views_stack.clone();
+            move || {
+                stack.set_visible_child_name("auth");
+            }
+        },
         {
             let stack = views_stack.clone();
             let sb = sidebar_container.clone();
@@ -620,7 +785,9 @@ fn build_ui(app: &Application) {
                 setting::settings_storage::save_session("guest");
                 lbl.set_text("Гость");
                 sb.set_visible(true);
-                if let Some(f) = ref_lib.borrow().as_ref() { f(); }
+                if let Some(f) = ref_lib.borrow().as_ref() {
+                    f();
+                }
                 stack.set_visible_child_name("library");
             }
         },

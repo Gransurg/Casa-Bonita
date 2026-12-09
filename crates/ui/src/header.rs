@@ -1,9 +1,9 @@
+use crate::setting;
 use adw::prelude::*;
 use adw::{ApplicationWindow, HeaderBar};
 use gtk4::{Button, CssProvider, Image, Label, Orientation, Popover, SearchEntry, Stack, Widget};
 use std::cell::RefCell;
 use std::rc::Rc;
-use crate::setting;
 
 pub fn create_header_bar(
     window: &ApplicationWindow,
@@ -13,6 +13,7 @@ pub fn create_header_bar(
     views_stack: &Stack,
     sidebar_container: &gtk4::Box,
     refresh_reader_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+    toggle_reader_sidebar_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     search_query: Rc<RefCell<String>>,
     refresh_search_cell: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
     initial_display_name: &str,
@@ -25,8 +26,16 @@ pub fn create_header_bar(
         .build();
 
     let sidebar_ref = sidebar.clone();
+    let stack_for_sidebar = views_stack.clone();
+    let toggle_reader_ref = toggle_reader_sidebar_cell.clone();
     toggle_sidebar_btn.connect_clicked(move |_| {
-        sidebar_ref.set_visible(!sidebar_ref.is_visible());
+        if stack_for_sidebar.visible_child_name().as_deref() == Some("reader") {
+            if let Some(toggle_fn) = toggle_reader_ref.borrow().as_ref() {
+                toggle_fn();
+            }
+        } else {
+            sidebar_ref.set_visible(!sidebar_ref.is_visible());
+        }
     });
     header_bar.pack_start(&toggle_sidebar_btn);
 
@@ -91,7 +100,9 @@ pub fn create_header_bar(
             stack_for_search.set_visible_child_name("library");
         } else {
             sidebar_for_search.set_visible(true);
-            if let Some(refresh_fn) = refresh_search_fn.borrow().as_ref() { refresh_fn(); }
+            if let Some(refresh_fn) = refresh_search_fn.borrow().as_ref() {
+                refresh_fn();
+            }
             stack_for_search.set_visible_child_name("search_results");
         }
     });
@@ -109,8 +120,14 @@ pub fn create_header_bar(
         }
     });
 
-    let bookmarks_btn = Button::builder().icon_name("user-bookmarks-symbolic").tooltip_text("Закладки").build();
-    let settings_btn = Button::builder().icon_name("emblem-system-symbolic").tooltip_text("Настройки").build();
+    let bookmarks_btn = Button::builder()
+        .icon_name("user-bookmarks-symbolic")
+        .tooltip_text("Закладки")
+        .build();
+    let settings_btn = Button::builder()
+        .icon_name("emblem-system-symbolic")
+        .tooltip_text("Настройки")
+        .build();
 
     let appearance_window = setting::create_appearance_popover(
         &settings_btn.clone().upcast(),
@@ -126,7 +143,9 @@ pub fn create_header_bar(
                 *state_ref.borrow_mut() = updated.clone();
                 setting::save_appearance_settings(&updated);
                 crate::apply_global_appearance(&win_ref, &provider_ref, &updated);
-                if let Some(cb) = refresh_reader_ref.borrow().as_ref() { cb(); }
+                if let Some(cb) = refresh_reader_ref.borrow().as_ref() {
+                    cb();
+                }
             }
         },
     );

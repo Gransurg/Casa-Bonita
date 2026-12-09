@@ -278,4 +278,3 @@ fn build_toc_tab(
 
     (scroll.upcast(), highlight_chapter)
 }
-
