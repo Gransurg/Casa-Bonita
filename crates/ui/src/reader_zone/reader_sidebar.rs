@@ -132,8 +132,12 @@ impl ReaderSidebar {
             ebook_core::BookFormat::Fb2 => "FB2",
             ebook_core::BookFormat::Epub => "EPUB",
         };
+        let meta_text = match ebook_parsers::detect_book_language(book) {
+            Some(lang_name) => format!("{} · {}", format_str, lang_name),
+            None => format_str.to_string(),
+        };
         let meta_label = Label::builder()
-            .label(&format!("{} · Глав: {}", format_str, book.chapters.len()))
+            .label(&meta_text)
             .halign(gtk4::Align::Start)
             .css_classes(vec!["caption".to_string(), "dim-label".to_string()])
             .build();

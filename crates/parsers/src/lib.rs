@@ -6,6 +6,8 @@ pub use fb2::Fb2Parser;
 pub mod epub;
 pub use epub::EpubParser;
 use ebook_core::{BookFormat, CoreResult};
+pub mod lang;
+pub use lang::detect_book_language;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedChapter {
