@@ -4,7 +4,6 @@ use gtk4::{Box, Button, Image, Label, Orientation, PolicyType, ScrolledWindow};
 pub struct ReaderLayout {
     pub root: Box,
     pub back_btn: Button,
-    pub toggle_sidebar_btn: Button,
     pub chapter_kicker_left: Label,
     pub chapter_kicker_right: Label,
     pub chapter_heading: Label,
@@ -33,13 +32,6 @@ impl ReaderLayout {
 
         let back_btn = Button::builder()
             .label("← На полку")
-            .css_classes(vec!["suggested-action".to_string(), "pill".to_string()])
-            .valign(gtk4::Align::Center)
-            .build();
-
-        let toggle_sidebar_btn = Button::builder()
-            .icon_name("sidebar-show-symbolic")
-            .tooltip_text("Скрыть / открыть боковую панель")
             .css_classes(vec!["flat".to_string()])
             .valign(gtk4::Align::Center)
             .build();
@@ -66,7 +58,6 @@ impl ReaderLayout {
         page_header.append(&author_lbl);
 
         top_bar.append(&back_btn);
-        top_bar.append(&toggle_sidebar_btn);
         top_bar.append(&page_header);
         text_container.append(&top_bar);
 
@@ -155,7 +146,6 @@ impl ReaderLayout {
         Self {
             root,
             back_btn,
-            toggle_sidebar_btn,
             chapter_kicker_left,
             chapter_kicker_right,
             chapter_heading,

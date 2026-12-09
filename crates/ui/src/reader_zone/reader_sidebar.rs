@@ -1,7 +1,7 @@
 use adw::prelude::*;
 use ebook_parsers::ParsedBook;
 use gtk4::{
-    glib, Box, GestureClick, Label, Orientation, PolicyType, Revealer,
+    glib, Box, Button, GestureClick, Image, Label, Orientation, PolicyType, Revealer,
     RevealerTransitionType, ScrolledWindow, Separator, Stack, ToggleButton, Widget,
 };
 use rusqlite::Connection;
@@ -21,6 +21,7 @@ struct TocRow {
 
 pub struct ReaderSidebar {
     pub widget: Widget,
+    pub hide_sidebar_btn: Button,
     revealer: Revealer,
     highlight_chapter_fn: Rc<dyn Fn(usize)>,
     refresh_notes_fn: Rc<dyn Fn()>,
@@ -118,12 +119,13 @@ impl ReaderSidebar {
         });
 
         sidebar.append(&stack);
+        sidebar.append(&Separator::new(Orientation::Horizontal));
 
-        let sidebar_bottom = Box::new(Orientation::Vertical, 4);
+        let sidebar_bottom = Box::new(Orientation::Vertical, 6);
         sidebar_bottom.set_margin_start(12);
         sidebar_bottom.set_margin_end(12);
-        sidebar_bottom.set_margin_top(8);
-        sidebar_bottom.set_margin_bottom(14);
+        sidebar_bottom.set_margin_top(10);
+        sidebar_bottom.set_margin_bottom(12);
 
         let format_str = match book.format {
             ebook_core::BookFormat::Txt => "TXT",
@@ -136,7 +138,26 @@ impl ReaderSidebar {
             .css_classes(vec!["caption".to_string(), "dim-label".to_string()])
             .build();
 
+        let hide_btn_content = Box::new(Orientation::Horizontal, 8);
+        hide_btn_content.set_halign(gtk4::Align::Start);
+        let hide_icon = Image::from_icon_name("sidebar-show-symbolic");
+        let hide_lbl = Label::builder()
+            .label("Скрыть панель")
+            .halign(gtk4::Align::Start)
+            .css_classes(vec!["body".to_string()])
+            .build();
+        hide_btn_content.append(&hide_icon);
+        hide_btn_content.append(&hide_lbl);
+
+        let hide_sidebar_btn = Button::builder()
+            .child(&hide_btn_content)
+            .tooltip_text("Скрыть боковую панель")
+            .css_classes(vec!["flat".to_string()])
+            .halign(gtk4::Align::Fill)
+            .build();
+
         sidebar_bottom.append(&meta_label);
+        sidebar_bottom.append(&hide_sidebar_btn);
         sidebar.append(&sidebar_bottom);
 
         let revealer = Revealer::builder()
@@ -154,6 +175,7 @@ impl ReaderSidebar {
 
         Self {
             widget,
+            hide_sidebar_btn,
             revealer,
             highlight_chapter_fn,
             refresh_notes_fn,
@@ -256,3 +278,4 @@ fn build_toc_tab(
 
     (scroll.upcast(), highlight_chapter)
 }
+

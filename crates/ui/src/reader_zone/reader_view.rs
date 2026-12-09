@@ -47,15 +47,6 @@ where
         });
     }
 
-    {
-        let sb_slot = sidebar_slot.clone();
-        layout.toggle_sidebar_btn.connect_clicked(move |_| {
-            if let Some(sb) = sb_slot.borrow().as_ref() {
-                sb.toggle();
-            }
-        });
-    }
-
     let chapters_ref: Rc<Vec<ebook_parsers::ParsedChapter>> = Rc::new(book.chapters.clone());
     let current_pages: Rc<RefCell<Vec<Vec<String>>>> = Rc::new(RefCell::new(Vec::new()));
     let loaded_chapter_idx: Rc<RefCell<Option<usize>>> = Rc::new(RefCell::new(None));
@@ -365,6 +356,14 @@ where
         on_chapter_selected,
         on_jump_to_note.clone(),
     ));
+
+    {
+        let sb_for_hide = reader_sidebar.clone();
+        reader_sidebar.hide_sidebar_btn.connect_clicked(move |_| {
+            sb_for_hide.toggle();
+        });
+    }
+
     let sidebar_widget = reader_sidebar.widget.clone();
     *sidebar_slot.borrow_mut() = Some(reader_sidebar);
 
@@ -383,4 +382,3 @@ where
 
     (layout.root.upcast(), refresh_cb, on_jump_to_note)
 }
-
