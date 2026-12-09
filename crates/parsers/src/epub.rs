@@ -295,3 +295,42 @@ impl BookParser for EpubParser {
         })
     }
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_html_tags_strips_tags_skips_style_and_script_and_decodes_entities() {
+        let html = r#"
+            <html>
+              <head>
+                <style>.hidden { color: red; }</style>
+                <script>alert("xss");</script>
+              </head>
+              <body>
+                <p>Текст с пробелами & <tag> "цитата" 'апостроф'</p>
+              </body>
+            </html>
+        "#;
+
+        let cleaned = EpubParser::clean_html_tags(html);
+        assert!(!cleaned.contains(".hidden"), "cleaned = {cleaned:?}");
+        assert!(!cleaned.contains("alert"), "cleaned = {cleaned:?}");
+        assert!(cleaned.contains("Текст\u{a0}с\u{a0}пробелами"), "cleaned = {cleaned:?}");
+        assert!(cleaned.contains("& "), "cleaned = {cleaned:?}");
+        assert!(cleaned.contains("\"цитата\""), "cleaned = {cleaned:?}");
+        assert!(cleaned.contains("'апостроф'"), "cleaned = {cleaned:?}");
+    }
+
+    #[test]
+    fn parser_format_and_can_parse_check_extension() {
+        let parser = EpubParser::new();
+        assert_eq!(parser.format(), BookFormat::Epub);
+        assert!(parser.can_parse(Path::new("book.epub")));
+        assert!(parser.can_parse(Path::new("BOOK.EPUB")));
+        assert!(!parser.can_parse(Path::new("book.fb2")));
+        assert!(!parser.can_parse(Path::new("book.txt")));
+    }
+}
